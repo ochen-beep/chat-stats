@@ -1,0 +1,90 @@
+<div id="cms_settings" class="cms-s">
+    <div class="cms-s-section">
+        <div class="cms-s-title" data-i18n="General">General</div>
+        <label class="checkbox_label">
+            <input id="cms_enabled" type="checkbox" />
+            <span data-i18n="Enable Chat Metrics">Enable Chat Metrics</span>
+        </label>
+        <label class="cms-s-field">
+            <span data-i18n="Launcher buttons">Launcher buttons</span>
+            <select id="cms_launcher_mode" class="text_pole">
+                <option value="bar" data-i18n="Quick bar">Quick bar</option>
+                <option value="floating" data-i18n="Floating button">Floating button</option>
+                <option value="both" data-i18n="Both">Both</option>
+            </select>
+        </label>
+        <label class="cms-s-field">
+            <span data-i18n="Tracking">Tracking</span>
+            <select id="cms_track" class="text_pole">
+                <option value="last" data-i18n="Last message">Last message</option>
+                <option value="screen" data-i18n="On-screen message">On-screen message</option>
+            </select>
+        </label>
+    </div>
+
+    <div class="cms-s-section">
+        <div class="cms-s-title" data-i18n="Panel rows">Panel rows</div>
+        <label class="checkbox_label">
+            <input id="cms_show_avatars" type="checkbox" />
+            <span data-i18n="Avatars and names">Avatars and names</span>
+        </label>
+        <label class="checkbox_label">
+            <input id="cms_show_words" type="checkbox" />
+            <span data-i18n="Words">Words</span>
+        </label>
+        <label class="checkbox_label">
+            <input id="cms_show_letters" type="checkbox" />
+            <span data-i18n="Letters">Letters</span>
+        </label>
+        <label class="checkbox_label">
+            <input id="cms_show_tokens" type="checkbox" />
+            <span data-i18n="Token count">Token count</span>
+        </label>
+        <label class="checkbox_label">
+            <input id="cms_show_message" type="checkbox" />
+            <span data-i18n="Message number">Message number</span>
+        </label>
+        <label class="checkbox_label">
+            <input id="cms_show_swipe" type="checkbox" />
+            <span data-i18n="Swipe number">Swipe number</span>
+        </label>
+        <label class="checkbox_label">
+            <input id="cms_show_gentime" type="checkbox" />
+            <span data-i18n="Generation time">Generation time</span>
+        </label>
+        <label class="checkbox_label">
+            <input id="cms_show_search" type="checkbox" />
+            <span data-i18n="Search row">Search row</span>
+        </label>
+    </div>
+
+    <div class="cms-s-section">
+        <div class="cms-s-title" data-i18n="Highlighting">Highlighting</div>
+        <label class="checkbox_label">
+            <input id="cms_hl_enabled" type="checkbox" />
+            <span data-i18n="Highlight words in the last character message">Highlight words in the last character message</span>
+        </label>
+        <label class="checkbox_label">
+            <input id="cms_hl_search" type="checkbox" />
+            <span data-i18n="Highlight the search string">Highlight the search string</span>
+        </label>
+        <label class="cms-s-field">
+            <span data-i18n="Marker opacity">Marker opacity</span>
+            <input id="cms_hl_opacity" class="text_pole" type="range" min="0.1" max="1" step="0.05" />
+        </label>
+    </div>
+
+    <div class="cms-s-section">
+        <div class="cms-s-title" data-i18n="Word groups">Word groups</div>
+        <div id="cms_groups" class="cms-groups"></div>
+        <div class="cms-btnrow">
+            <div id="cms_add_group" class="menu_button menu_button_icon" role="button" tabindex="0">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                <span data-i18n="Add group">Add group</span>
+            </div>
+        </div>
+        <p class="cms-hint" data-i18n="Separate words with commas. Every group gets its own marker color.">
+            Separate words with commas. Every group gets its own marker color.
+        </p>
+    </div>
+</div>

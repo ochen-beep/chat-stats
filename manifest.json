@@ -1,0 +1,21 @@
+{
+    "display_name": "Chat Metrics",
+    "loading_order": 100,
+    "dependencies": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "ochen-beep",
+    "version": "0.1.0",
+    "auto_update": false,
+    "minimum_client_version": "1.18.0",
+    "i18n": {
+        "ru-ru": "i18n/ru-ru.json",
+        "ru": "i18n/ru-ru.json"
+    },
+    "hooks": {
+        "activate": "onActivate",
+        "enable": "onEnable",
+        "disable": "onDisable",
+        "clean": "onClean"
+    }
+}

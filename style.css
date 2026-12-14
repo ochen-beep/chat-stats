@@ -1,0 +1,333 @@
+/* Chat Metrics — styles.
+ * Every class/id is prefixed cms- to stay out of the host's and other
+ * extensions' namespaces. Colors come from ST theme variables so the widget
+ * follows the user's theme instead of fighting it.
+ */
+
+/* ══════════════════════════════════════════════════════════
+   FLOATING STATS PANEL
+   ══════════════════════════════════════════════════════════ */
+
+.cms-panel {
+    position: fixed;
+    /* left/top are set in px by JS (positionPanel): ST puts a transform on
+       <html>, which makes it the containing block for fixed elements and
+       breaks bottom/right anchoring on mobile. */
+    left: 0;
+    top: 0;
+    z-index: 2998; /* under ST chrome (3000+) and the FAB, above chat content */
+    display: none;
+    /* Hug the content: rows collapse to their own width, so the panel is only
+       as wide as its widest row (the search input sets the floor when shown). */
+    width: fit-content;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    padding: 8px 10px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
+    background: var(--SmartThemeBlurTintColor, rgba(23, 23, 23, 0.94));
+    color: var(--SmartThemeBodyColor, #dcdcd2);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    font-size: 12.5px;
+    line-height: 1.45;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.cms-panel.cms-panel-visible { display: block; }
+
+/* The head strip is the window drag handle; avatars and the close button are
+   excluded from the drag in JS and keep their own pointers. */
+.cms-panel .cms-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 7px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
+    cursor: grab;
+    touch-action: none;
+}
+
+.cms-panel.cms-dragging,
+.cms-panel.cms-dragging .cms-head { cursor: grabbing; }
+
+.cms-panel .cms-avatar {
+    width: 26px;
+    height: 26px;
+    flex: none;
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--black30a, rgba(0, 0, 0, 0.3));
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
+    cursor: pointer;
+}
+
+.cms-panel .cms-avatar[src=""],
+.cms-panel .cms-avatar:not([src]) { visibility: hidden; }
+
+.cms-panel .cms-close {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    cursor: pointer;
+    opacity: 0.55;
+    font-size: 13px;
+}
+
+/* Track chevrons (previous / next message). The first one pushes the whole
+   cluster to the right edge of the head strip. */
+.cms-panel .cms-track-btn {
+    flex: none;
+    width: 18px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 5px;
+    cursor: pointer;
+    opacity: 0.55;
+    font-size: 11px;
+}
+
+.cms-panel .cms-track-prev { margin-left: auto; }
+
+.cms-panel .cms-track-btn:hover,
+.cms-panel .cms-track-btn:focus-visible,
+.cms-panel .cms-close:hover,
+.cms-panel .cms-close:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--SmartThemeEmColor, #919191);
+    outline-offset: 1px;
+}
+
+.cms-panel .cms-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 0;
+    /* Rows are drag-reorderable; without this a touch drag is claimed by
+       scrolling and dies with a pointercancel. */
+    touch-action: none;
+}
+
+.cms-panel .cms-label { opacity: 0.6; font-size: 12px; }
+.cms-panel .cms-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.cms-panel .cms-row-dragging { opacity: 0.5; }
+
+/* Search is pinned to the bottom of the panel: input + match counter. */
+.cms-panel .cms-row-search { align-items: center; gap: 6px; }
+
+.cms-panel .cms-search-input {
+    /* Fixed width: it is the widest child and sets the panel's floor; flex: 1
+       would keep stretching the hug-width panel back out. */
+    width: 110px;
+    flex: none;
+    box-sizing: border-box;
+    padding: 3px 8px;
+    font-size: 12.5px;
+    /* The panel disables text selection for drag comfort; the input needs it back. */
+    user-select: text;
+}
+
+.cms-panel .cms-search-count {
+    flex: none;
+    opacity: 0.6;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* The close button is the only head content when avatars are off — keep a
+   thin strip so the window stays draggable. */
+.cms-panel.cms-no-avatars .cms-head {
+    justify-content: flex-end;
+    min-height: 14px;
+}
+
+.cms-panel.cms-no-avatars .cms-avatar { display: none; }
+
+.cms-hidden { display: none !important; }
+
+/* ══════════════════════════════════════════════════════════
+   LAUNCHERS
+   ══════════════════════════════════════════════════════════ */
+
+#cms_launcher {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+}
+
+#cms_launcher.cms-launcher-active,
+#cms_fab.cms-fab-active {
+    border-color: var(--SmartThemeEmColor, #919191);
+    color: var(--SmartThemeEmColor, #919191);
+}
+
+#cms_fab {
+    position: fixed;
+    z-index: 2999; /* above the panel it toggles, below ST chrome */
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--SmartThemeBlurTintColor, rgba(23, 23, 23, 0.94));
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
+    color: var(--SmartThemeBodyColor, #dcdcd2);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+    font-size: 15px;
+    touch-action: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#cms_fab:focus-visible {
+    outline: 2px solid var(--SmartThemeEmColor, #919191);
+    outline-offset: 2px;
+}
+
+#cms_fab.cms-fab-dragging {
+    cursor: grabbing;
+    opacity: 0.85;
+}
+
+/* ══════════════════════════════════════════════════════════
+   SETTINGS PANEL
+   ══════════════════════════════════════════════════════════ */
+
+#cms_settings { font-size: 13px; line-height: 1.5; }
+#cms_settings .inline-drawer-content { padding: 2px 10px 10px; box-sizing: border-box; }
+
+#cms_settings .cms-s-section {
+    border-top: 1px solid var(--black30a, rgba(128, 128, 128, 0.18));
+    padding: 12px 0 6px;
+}
+
+#cms_settings .cms-s-section:first-child { border-top: none; padding-top: 2px; }
+
+#cms_settings .cms-s-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    opacity: 0.65;
+    margin-bottom: 8px;
+}
+
+#cms_settings .cms-s-field {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 5px 0;
+}
+
+#cms_settings .cms-s-field > span { cursor: default; }
+#cms_settings .cms-s-field .text_pole { width: auto; min-width: 190px; }
+#cms_settings .cms-s-field input[type="range"] { min-width: 190px; padding: 0; }
+
+#cms_settings .cms-hint {
+    opacity: 0.55;
+    font-size: 12px;
+    margin: 8px 0 0;
+    line-height: 1.45;
+}
+
+#cms_settings .cms-groups { display: flex; flex-direction: column; gap: 5px; }
+
+#cms_settings .cms-group {
+    display: grid;
+    grid-template-columns: auto auto minmax(90px, 1fr) minmax(120px, 2fr) auto;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 0;
+}
+
+/* Color presets + free hex field. Swatch row wraps under the toggle on the
+   first line; the hex field takes the group-name-like column. */
+#cms_settings .cms-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    max-width: 118px;
+}
+
+#cms_settings .cms-swatch {
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
+    cursor: pointer;
+    flex: none;
+}
+
+#cms_settings .cms-swatch.cms-swatch-active {
+    outline: 2px solid var(--SmartThemeEmColor, #919191);
+    outline-offset: 1px;
+}
+
+#cms_settings .cms-group .cms-group-color {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    font-family: monospace;
+}
+
+#cms_settings .cms-group .text_pole { width: 100%; min-width: 0; box-sizing: border-box; }
+
+#cms_settings .cms-group-remove {
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    cursor: pointer;
+    opacity: 0.55;
+}
+
+#cms_settings .cms-group-remove:hover,
+#cms_settings .cms-group-remove:focus-visible {
+    opacity: 1;
+    color: #ff8b8b;
+    outline: 2px solid var(--SmartThemeEmColor, #919191);
+    outline-offset: 1px;
+}
+
+#cms_settings .cms-empty {
+    opacity: 0.5;
+    font-size: 12px;
+    padding: 4px 0;
+}
+
+#cms_settings .cms-btnrow { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+
+/* ══════════════════════════════════════════════════════════
+   MOBILE
+   ══════════════════════════════════════════════════════════ */
+
+@media (max-width: 768px) {
+    /* The base fit-content width already fits the phone (max-width caps it). */
+
+    /* iOS zooms the page when a field below 16px gets focus. */
+    #cms_settings input.text_pole { font-size: 16px; }
+
+    #cms_settings .cms-group {
+        grid-template-columns: auto 1fr auto;
+    }
+
+    #cms_settings .cms-swatches { grid-column: 1 / -1; grid-row: 2; max-width: none; }
+    #cms_settings .cms-group .cms-group-name { grid-column: 2 / -1; }
+    #cms_settings .cms-group .cms-group-terms { grid-column: 1 / -1; }
+}
