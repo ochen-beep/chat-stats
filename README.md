@@ -9,7 +9,6 @@ Stats widget for SillyTavern: word, letter and token counts for the tracked mess
 - Search across the whole chat with a match counter; Enter jumps to the next match.
 - Word groups: each highlights its own words in its own color, even while a reply is streaming.
 - Rows can be reordered by drag and toggled off; the panel can be dragged anywhere.
-- Russian localization included.
 
 ## Install
 
