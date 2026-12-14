@@ -250,20 +250,34 @@
 #cms_settings .cms-groups { display: flex; flex-direction: column; gap: 5px; }
 
 #cms_settings .cms-group {
+    /* Line 1: toggle + hex + name + remove; line 2: the swatch row; line 3:
+       the terms field. Stacked areas stay sane at any drawer width — a flat
+       multi-column grid squeezed six children into five tracks and pushed the
+       remove button onto an implicit second row. */
     display: grid;
-    grid-template-columns: auto auto minmax(90px, 1fr) minmax(120px, 2fr) auto;
+    grid-template-columns: auto minmax(84px, 96px) 1fr auto;
+    grid-template-areas:
+        "toggle color name remove"
+        "swatches swatches swatches swatches"
+        "terms terms terms terms";
     align-items: center;
-    gap: 6px;
+    gap: 5px 6px;
     padding: 4px 0;
 }
 
-/* Color presets + free hex field. Swatch row wraps under the toggle on the
-   first line; the hex field takes the group-name-like column. */
+#cms_settings .cms-group input[type="checkbox"] { grid-area: toggle; }
+#cms_settings .cms-group .cms-group-color { grid-area: color; }
+#cms_settings .cms-group .cms-group-name { grid-area: name; }
+#cms_settings .cms-group .cms-group-remove { grid-area: remove; }
+#cms_settings .cms-group .cms-group-terms { grid-area: terms; }
+#cms_settings .cms-swatches { grid-area: swatches; }
+
+/* Color presets + free hex field. The swatch row spans the full group width
+   and wraps on its own line. */
 #cms_settings .cms-swatches {
     display: flex;
     flex-wrap: wrap;
     gap: 3px;
-    max-width: 118px;
 }
 
 #cms_settings .cms-swatch {
@@ -327,11 +341,14 @@
     #cms_settings input.text_pole,
     #cms-panel .cms-search-input { font-size: 16px; }
 
+    /* Same three-line shape as desktop, but the hex field joins the name so
+       the header row stays compact on a narrow screen. */
     #cms_settings .cms-group {
         grid-template-columns: auto 1fr auto;
+        grid-template-areas:
+            "toggle name remove"
+            "swatches swatches swatches"
+            "color color color"
+            "terms terms terms";
     }
-
-    #cms_settings .cms-swatches { grid-column: 1 / -1; grid-row: 2; max-width: none; }
-    #cms_settings .cms-group .cms-group-name { grid-column: 2 / -1; }
-    #cms_settings .cms-group .cms-group-terms { grid-column: 1 / -1; }
 }
