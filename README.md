@@ -2,8 +2,6 @@
 
 Stats widget for SillyTavern: word, letter and token counts for the tracked message, chat-wide search and word highlighting.
 
-![widget](mockup/desktop-widget.png)
-
 ## Features
 
 - Panel with words, letters, tokens, message number, swipe and generation time.
