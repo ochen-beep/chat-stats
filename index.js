@@ -28,8 +28,10 @@ import {
 } from './src/panel.js';
 import { observeQrBar, syncLaunchers, clampFabToViewport, shutdownLaunchers } from './src/launchers.js';
 import {
-    refresh, scheduleRefresh, cancelRefresh, unpin,
+    refresh, scheduleRefresh, scheduleLateRefresh, cancelRefresh, unpin,
     trackStep, onChatScrolled, onSearchInput, searchNavigate,
+    markGenerationStarted, markGenerationEnded, isGenerating, scheduleLive,
+    resetSearchCursor,
 } from './src/refresh.js';
 import { mountSettings, unmountSettings } from './src/settings.js';
 
@@ -44,10 +46,9 @@ let active = false;
 function bindEvents() {
     const c = ctx();
     const ev = c.eventTypes;
-    // New messages and chat switches invalidate the tracked-message pin.
+    // Chat switches invalidate the tracked-message pin. Rendering events keep
+    // the pin: the panel should follow the pinned message, not the newest one.
     const unpinEvents = new Set([
-        ev.CHARACTER_MESSAGE_RENDERED,
-        ev.USER_MESSAGE_RENDERED,
         ev.CHAT_CHANGED,
     ]);
     const names = [
@@ -58,13 +59,26 @@ function bindEvents() {
         ev.MESSAGE_UPDATED,
         ev.MESSAGE_DELETED,
         ev.CHAT_CHANGED,
+        ev.GENERATION_STARTED,
+        ev.STREAM_TOKEN_RECEIVED,
         ev.GENERATION_ENDED,
     ].filter(Boolean);
 
     for (const name of names) {
-        const handler = () => {
+        const handler = (...args) => {
             if (unpinEvents.has(name)) unpin();
-            scheduleRefresh();
+            // Track the generation window and throttle refreshes to stream ticks:
+            // ST rewrites chat[i].mes/DOM during streaming without per-token events.
+            if (name === ev.GENERATION_STARTED) markGenerationStarted();
+            else if (name === ev.STREAM_TOKEN_RECEIVED) { if (isGenerating()) scheduleLive(); }
+            else if (name === ev.GENERATION_ENDED) markGenerationEnded();
+            // Deletion shifts every index past the deleted message.
+            if (name === ev.MESSAGE_DELETED) {
+                resetSearchCursor();
+                scheduleLateRefresh();
+            } else {
+                scheduleRefresh();
+            }
         };
         c.eventSource.on(name, handler);
         boundEvents.push([name, handler]);

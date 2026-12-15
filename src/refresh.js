@@ -11,16 +11,27 @@ import {
 } from './core.js';
 import {
     clearHighlights, rebuildHighlightStyles, applyHighlights,
-    refreshMessageHighlights, getSearchRanges,
+    refreshMessageHighlights, getSearchRanges, setTrackedIndexProvider,
 } from './highlights.js';
 import { buildPanel, syncPanelChrome, setPanelValue, hasPanel, setSearchCounter } from './panel.js';
 import { syncLaunchers } from './launchers.js';
 
 let refreshSeq = 0;
 let refreshTimer = null;
+/** Timer for throttled live updates while a reply is streaming in. */
+let liveTimer = null;
+/** Whether a generation is currently running (any message). */
+let generating = false;
+
+// Highlights follow the same message the panel shows; refresh.js owns the
+// decision, so hand it over instead of duplicating the rules in highlights.js.
+setTrackedIndexProvider(getTrackedIndex);
 
 /** Message the panel currently shows, or null when following the mode default. */
 let pinnedIndex = null;
+/** The exact message object behind pinnedIndex. Deletions shift indices, so
+ *  the pin follows the message itself rather than its number. */
+let pinnedMsg = null;
 /** Programmatic scrolls (track step, search jump) must not clear the pin. */
 let suppressScrollUntil = 0;
 /** Search navigation cursor: which message + occurrence index is shown. */
@@ -34,10 +45,40 @@ export function scheduleRefresh() {
     }, 80);
 }
 
+/** Second pass ~0.5s later. Other extensions' MESSAGE_DELETED handlers can
+ *  delay the event chain past the first refresh; re-read once it settles. */
+export function scheduleLateRefresh() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        refresh();
+        setTimeout(() => { if (!refreshTimer) refresh(); }, 400);
+    }, 80);
+}
+
 export function cancelRefresh() {
     clearTimeout(refreshTimer);
     refreshTimer = null;
+    clearTimeout(liveTimer);
+    liveTimer = null;
+    generating = false;
 }
+
+/** Live stats while a reply streams in. ST mutates chat[i].mes and the DOM
+ *  without emitting per-token events on its own path, so STREAM_TOKEN_RECEIVED
+ *  is the only reliable tick; throttle to keep big chats cheap. */
+function scheduleLive() {
+    if (liveTimer) return;
+    liveTimer = setTimeout(() => {
+        liveTimer = null;
+        if (generating) refresh();
+    }, 300);
+}
+
+export function markGenerationStarted() { generating = true; }
+export function markGenerationEnded() { generating = false; }
+export const isGenerating = () => generating;
+export { scheduleLive };
 
 /** Avatar thumbnail URL as ST rendered it in the message itself. */
 function avatarSrc(index) {
@@ -52,8 +93,16 @@ function avatarSrc(index) {
  */
 export function getTrackedIndex(chat) {
     if (pinnedIndex != null) {
-        if (pinnedIndex >= 0 && pinnedIndex < chat.length) return pinnedIndex;
-        pinnedIndex = null; // chat shrank past the pin (deletion / chat switch)
+        // The pin follows the message object, not its number: a deletion before
+        // it shifts every index, so re-anchor instead of trusting pinnedIndex.
+        if (pinnedIndex >= 0 && pinnedIndex < chat.length && chat[pinnedIndex] === pinnedMsg) return pinnedIndex;
+        const shifted = chat.indexOf(pinnedMsg);
+        if (shifted >= 0) {
+            pinnedIndex = shifted;
+            return shifted;
+        }
+        pinnedIndex = null; // message gone (deleted / chat switch)
+        pinnedMsg = null;
     }
     if (settings.track === 'screen') return onScreenIndex(chat);
     return lastCharIndex(chat);
@@ -91,13 +140,16 @@ function onScreenIndex(chat) {
 }
 
 function pinTo(index) {
+    const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
     pinnedIndex = index;
+    pinnedMsg = chat[index] ?? null;
     suppressScrollUntil = Date.now() + 400;
 }
 
 /** Chat switch makes the pin meaningless (indices belong to another chat). */
 export function unpin() {
     pinnedIndex = null;
+    pinnedMsg = null;
 }
 
 /** Head chevrons: step one message up/down. Stepping past the newest message
@@ -107,7 +159,7 @@ export function trackStep(delta) {
     if (!chat.length) return;
     const base = getTrackedIndex(chat);
     const next = base + delta;
-    if (next >= chat.length) pinnedIndex = null;
+    if (next >= chat.length) unpin();
     else pinTo(Math.max(0, next));
     suppressScrollUntil = Date.now() + 400;
     const target = Math.min(Math.max(0, getTrackedIndex(chat)), chat.length - 1);
@@ -122,11 +174,16 @@ export function trackStep(delta) {
 export function onChatScrolled() {
     if (settings.track !== 'screen') return;
     if (Date.now() < suppressScrollUntil) return;
-    pinnedIndex = null;
+    unpin();
     scheduleRefresh();
 }
 
 // ── Search navigation ──
+
+/** Deletion shifts indices; the search cursor points at a message by index. */
+export function resetSearchCursor() {
+    searchPos = { index: -1, occ: -1 };
+}
 
 function countOccurrences(hay, needle) {
     if (!needle) return 0;
@@ -270,10 +327,11 @@ export async function refresh() {
     setPanelValue('swipe', swipeTotal > 1 ? `${(msg.swipe_id ?? 0) + 1}/${swipeTotal}` : '1/1');
     setPanelValue('genTime', formatSeconds(genSeconds(msg)));
 
-    // Tokens: ST stores the count when "Show token counts" is on; otherwise ask
-    // the active tokenizer. getTokenCountAsync is cached per string by the host.
+    // Tokens: ST stores the count when "Show token counts" is on. During an
+    // active generation that count belongs to the previous swipe, so show an
+    // in-progress placeholder instead of a stale number.
     const cached = msg.extra?.token_count;
-    if (Number.isFinite(cached) && cached > 0) {
+    if (Number.isFinite(cached) && cached > 0 && !generating) {
         setPanelValue('tokens', String(cached));
         return;
     }

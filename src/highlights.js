@@ -7,6 +7,10 @@
 
 import { ctx, settings, lastCharIndex, messageEl, termsRegex, hexToRgba, MAX_GROUPS } from './core.js';
 
+/** Set by refresh.js at init: returns the message index the panel tracks. */
+let trackedIndexFn = null;
+export function setTrackedIndexProvider(fn) { trackedIndexFn = typeof fn === 'function' ? fn : null; }
+
 const HL_PREFIX = 'cms-';
 const SEARCH_COLOR = '#ffd54f';
 const MAX_RANGES = 800;
@@ -122,12 +126,24 @@ export function applyHighlights(mesEl) {
     }
 }
 
-/** Re-apply highlights to the last character message (search-as-you-type path). */
+/**
+ * Search-as-you-type highlights the message the panel currently tracks, not
+ * always the last character one (stepping back keeps the marks useful).
+ */
 export function refreshMessageHighlights() {
-    const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
-    const index = lastCharIndex(chat);
-    const body = index >= 0 ? (messageEl(index)?.querySelector('.mes_text') || null) : null;
+    const body = trackedMessageBody();
     applyHighlights(body);
+}
+
+/** .mes_text of the message the panel follows: pinned → tracked → last char. */
+export function trackedMessageBody() {
+    const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
+    if (!chat.length) return null;
+    let index = lastCharIndex(chat);
+    const provided = trackedIndexFn?.(chat);
+    if (Number.isSafeInteger(provided) && provided >= 0 && provided < chat.length) index = provided;
+    if (index < 0) return null;
+    return messageEl(index)?.querySelector('.mes_text') || null;
 }
 
 /** Full teardown: drop ranges and the adopted sheet (extension disable). */
