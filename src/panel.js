@@ -23,6 +23,7 @@ const ROW_LABELS = {
     message: 'Message',
     swipe: 'Swipe',
     genTime: 'Generated in',
+    timestamp: 'Timestamp',
 };
 
 /** @type {HTMLElement | null} */

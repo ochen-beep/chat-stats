@@ -20,7 +20,7 @@ export const DRAG_THRESHOLD = 6;
 /** Stat-row keys in their default display order (the order the user can rearrange).
  *  The search row is not part of this list: it is pinned to the bottom of the
  *  panel and is not drag-reorderable. */
-export const ROW_KEYS = ['words', 'letters', 'tokens', 'message', 'swipe', 'genTime'];
+export const ROW_KEYS = ['words', 'letters', 'tokens', 'message', 'swipe', 'genTime', 'timestamp'];
 
 /** @type {Record<string, any>} */
 export const DEFAULTS = {
@@ -36,6 +36,7 @@ export const DEFAULTS = {
         message: true,
         swipe: true,
         genTime: true,
+        timestamp: true,
         search: true,
     },
     panelOrder: [...ROW_KEYS],
@@ -100,6 +101,7 @@ function normalize(raw) {
             message: p.message !== false,
             swipe: p.swipe !== false,
             genTime: p.genTime !== false,
+            timestamp: p.timestamp !== false,
             search: p.search !== false,
         },
         // Stored order first, then any keys the stored blob lacks (e.g. search
@@ -180,6 +182,15 @@ export function formatSeconds(seconds) {
     const total = Math.round(seconds);
     const m = Math.floor(total / 60);
     return `${m}${T('m', 'cms-minutes')} ${total - m * 60}${sec}`;
+}
+
+/** Message send time, formatted like ST's own timestamps ("LL LT"). */
+export function messageTimestamp(msg) {
+    if (!msg?.send_date) return null;
+    try {
+        const moment = ctx().timestampToMoment(msg.send_date);
+        return moment?.isValid?.() ? moment.format('LL LT') : null;
+    } catch { return null; }
 }
 
 export function escapeRegExp(s) {

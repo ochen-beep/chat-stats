@@ -7,7 +7,7 @@
 
 import {
     ctx, settings, saveSettings, lastCharIndex, lastUserIndex, countText,
-    genSeconds, formatSeconds, messageEl, PANEL_ID, T,
+    genSeconds, formatSeconds, messageTimestamp, messageEl, PANEL_ID, T,
 } from './core.js';
 import {
     clearHighlights, rebuildHighlightStyles, applyHighlights,
@@ -283,7 +283,7 @@ export async function refresh() {
     const index = getTrackedIndex(chat);
     if (index < 0) {
         clearHighlights();
-        for (const key of ['words', 'letters', 'tokens', 'message', 'swipe', 'genTime']) setPanelValue(key, '—');
+        for (const key of ['words', 'letters', 'tokens', 'message', 'swipe', 'genTime', 'timestamp']) setPanelValue(key, '—');
         return;
     }
     // The cursor only makes sense while the panel shows the message it points at.
@@ -326,6 +326,7 @@ export async function refresh() {
     const swipeTotal = Array.isArray(msg.swipes) ? msg.swipes.length : 0;
     setPanelValue('swipe', swipeTotal > 1 ? `${(msg.swipe_id ?? 0) + 1}/${swipeTotal}` : '1/1');
     setPanelValue('genTime', formatSeconds(genSeconds(msg)));
+    setPanelValue('timestamp', messageTimestamp(msg) ?? '—');
 
     // Tokens: ST stores the count when "Show token counts" is on. During an
     // active generation that count belongs to the previous swipe, so show an

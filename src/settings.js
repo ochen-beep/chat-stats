@@ -177,6 +177,7 @@ function bindSettings() {
     bindCheckbox('cms_show_message', () => settings.panel.message, (v) => { settings.panel.message = v; });
     bindCheckbox('cms_show_swipe', () => settings.panel.swipe, (v) => { settings.panel.swipe = v; });
     bindCheckbox('cms_show_gentime', () => settings.panel.genTime, (v) => { settings.panel.genTime = v; });
+    bindCheckbox('cms_show_timestamp', () => settings.panel.timestamp, (v) => { settings.panel.timestamp = v; });
     bindCheckbox('cms_show_search', () => settings.panel.search, (v) => { settings.panel.search = v; });
 
     const track = /** @type {HTMLSelectElement | null} */ (root.querySelector('#cms_track'));
