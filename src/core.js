@@ -20,7 +20,7 @@ export const DRAG_THRESHOLD = 6;
 /** Stat-row keys in their default display order (the order the user can rearrange).
  *  The search row is not part of this list: it is pinned to the bottom of the
  *  panel and is not drag-reorderable. */
-export const ROW_KEYS = ['words', 'letters', 'tokens', 'message', 'swipe', 'genTime', 'timestamp'];
+export const ROW_KEYS = ['words', 'letters', 'tokens', 'message', 'swipe', 'genTime', 'timestamp', 'speed'];
 
 /** @type {Record<string, any>} */
 export const DEFAULTS = {
@@ -37,9 +37,15 @@ export const DEFAULTS = {
         swipe: true,
         genTime: true,
         timestamp: true,
+        speed: true,
         search: true,
     },
     panelOrder: [...ROW_KEYS],
+    usage: {
+        enabled: true,
+        includeUsage: true,
+        sources: ['custom'],
+    },
     highlight: {
         enabled: true,
         search: true,
@@ -88,6 +94,7 @@ function normalize(raw) {
     const order = Array.isArray(r.panelOrder)
         ? [...new Set(r.panelOrder.filter(k => ROW_KEYS.includes(k)))]
         : [];
+    const u = r.usage && typeof r.usage === 'object' ? r.usage : {};
     return {
         enabled: r.enabled !== false,
         launcherMode: ['bar', 'floating', 'both'].includes(r.launcherMode) ? r.launcherMode : DEFAULTS.launcherMode,
@@ -102,6 +109,7 @@ function normalize(raw) {
             swipe: p.swipe !== false,
             genTime: p.genTime !== false,
             timestamp: p.timestamp !== false,
+            speed: p.speed !== false,
             search: p.search !== false,
         },
         // Stored order first, then any keys the stored blob lacks (e.g. search
@@ -114,6 +122,13 @@ function normalize(raw) {
         },
         search: typeof r.search === 'string' ? r.search.slice(0, 200) : '',
         groups,
+        usage: {
+            enabled: u.enabled !== false,
+            includeUsage: u.includeUsage !== false,
+            sources: Array.isArray(u.sources)
+                ? u.sources.map(s => String(s).trim().toLowerCase()).filter(Boolean).slice(0, 20)
+                : [...DEFAULTS.usage.sources],
+        },
     };
 }
 

@@ -15,6 +15,9 @@ import {
 } from './highlights.js';
 import { buildPanel, syncPanelChrome, setPanelValue, hasPanel, setSearchCounter } from './panel.js';
 import { syncLaunchers } from './launchers.js';
+import {
+    usageCapturing, getLastUsage, getLastSpeed, usageAppliesTo, speedLabel,
+} from './usage.js';
 
 let refreshSeq = 0;
 let refreshTimer = null;
@@ -283,7 +286,7 @@ export async function refresh() {
     const index = getTrackedIndex(chat);
     if (index < 0) {
         clearHighlights();
-        for (const key of ['words', 'letters', 'tokens', 'message', 'swipe', 'genTime', 'timestamp']) setPanelValue(key, '—');
+        for (const key of ['words', 'letters', 'tokens', 'message', 'swipe', 'genTime', 'timestamp', 'speed']) setPanelValue(key, '—');
         return;
     }
     // The cursor only makes sense while the panel shows the message it points at.
@@ -327,12 +330,21 @@ export async function refresh() {
     setPanelValue('swipe', swipeTotal > 1 ? `${(msg.swipe_id ?? 0) + 1}/${swipeTotal}` : '1/1');
     setPanelValue('genTime', formatSeconds(genSeconds(msg)));
     setPanelValue('timestamp', messageTimestamp(msg) ?? '—');
+    // tok/s: measured from the API response stream of the last generation.
+    setPanelValue('speed', usageAppliesTo(chat, index) ? (speedLabel() ?? '—') : '—');
 
-    // Tokens: ST stores the count when "Show token counts" is on. During an
-    // active generation that count belongs to the previous swipe, so show an
-    // in-progress placeholder instead of a stale number.
+    // Tokens: the real usage reported by the backend wins over ST's local
+    // estimate — it counts reasoning tokens the local tokenizer never sees.
+    // During an active generation the captured number belongs to the previous
+    // request, so show an in-progress placeholder instead of a stale value.
+    const real = usageAppliesTo(chat, index) ? getLastUsage() : null;
     const cached = msg.extra?.token_count;
-    if (Number.isFinite(cached) && cached > 0 && !generating) {
+    if (real && Number.isFinite(real.content)) {
+        const thoughts = Number.isFinite(real.thoughts) ? real.thoughts : null;
+        setPanelValue('tokens', thoughts !== null && thoughts > 0 ? `${real.content}+${thoughts}` : String(real.content));
+        return;
+    }
+    if (Number.isFinite(cached) && cached > 0 && !generating && !usageCapturing()) {
         setPanelValue('tokens', String(cached));
         return;
     }

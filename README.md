@@ -4,7 +4,8 @@ Stats widget for SillyTavern: word, letter and token counts for the tracked mess
 
 ## Features
 
-- Panel with words, letters, tokens, message number, swipe, generation time and timestamp.
+- Panel with words, letters, tokens, message number, swipe, generation time, timestamp and tok/s speed.
+- Tokens come from the API's own usage report when available (not the local estimate), including reasoning tokens.
 - Tracks the last character message, the one on screen, or any pinned one (▲/▼ in the header).
 - Search across the whole chat with a match counter; Enter jumps to the next match.
 - Word groups: each highlights its own words in its own color, even while a reply is streaming.

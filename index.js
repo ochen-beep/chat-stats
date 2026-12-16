@@ -14,6 +14,7 @@
  *   launchers.js  — quick-reply bar button + draggable FAB
  *   refresh.js    — stats recomputation → panel
  *   settings.js   — settings drawer bindings + group editor
+ *   usage.js      — real token usage sniffed from API responses + tok/s
  *
  * Lifecycle hooks (manifest.json): activate/enable → init, disable → cleanup,
  * clean → cleanup + wipe settings.
@@ -34,6 +35,13 @@ import {
     resetSearchCursor,
 } from './src/refresh.js';
 import { mountSettings, unmountSettings } from './src/settings.js';
+import { installFetchSniffer, onCompletionSettingsReady, markCaptureStarted } from './src/usage.js';
+
+// Patch fetch at import time, not in init(): other extensions wrap window.fetch
+// too (and ST-Copilot restores its saved copy after each generation, dropping
+// anything installed after it), so the sniffer re-installs itself on top —
+// at import, on every generation start and on enable.
+installFetchSniffer();
 
 // ══════════════════════════════════════════════════════════════════════════════
 // LIFECYCLE
@@ -62,6 +70,7 @@ function bindEvents() {
         ev.GENERATION_STARTED,
         ev.STREAM_TOKEN_RECEIVED,
         ev.GENERATION_ENDED,
+        ev.CHAT_COMPLETION_SETTINGS_READY,
     ].filter(Boolean);
 
     for (const name of names) {
@@ -72,6 +81,10 @@ function bindEvents() {
             if (name === ev.GENERATION_STARTED) markGenerationStarted();
             else if (name === ev.STREAM_TOKEN_RECEIVED) { if (isGenerating()) scheduleLive(); }
             else if (name === ev.GENERATION_ENDED) markGenerationEnded();
+            // Ask OpenAI-compatible backends for the usage chunk (the event
+            // carries the generate_data object ST is about to send).
+            if (name === ev.CHAT_COMPLETION_SETTINGS_READY) onCompletionSettingsReady(args[0]);
+            if (name === ev.GENERATION_STARTED) { installFetchSniffer(); markCaptureStarted(); }
             // Deletion shifts every index past the deleted message.
             if (name === ev.MESSAGE_DELETED) {
                 resetSearchCursor();
@@ -109,6 +122,7 @@ function onAvatarClick(role) {
 async function init() {
     if (active) return;
     active = true;
+    installFetchSniffer();
     loadSettings();
     rebuildHighlightStyles();
     buildPanel();
