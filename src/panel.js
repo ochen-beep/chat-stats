@@ -24,7 +24,6 @@ const ROW_LABELS = {
     swipe: 'Swipe',
     genTime: 'Generated in',
     timestamp: 'Timestamp',
-    speed: 'Speed',
 };
 
 /** @type {HTMLElement | null} */
