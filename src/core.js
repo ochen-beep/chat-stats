@@ -93,17 +93,9 @@ function normalize(raw) {
         launcherMode: ['bar', 'floating', 'both'].includes(r.launcherMode) ? r.launcherMode : DEFAULTS.launcherMode,
         panelOpen: r.panelOpen !== false,
         track: ['last', 'screen'].includes(r.track) ? r.track : DEFAULTS.track,
-        panel: {
-            avatars: p.avatars !== false,
-            words: p.words !== false,
-            letters: p.letters !== false,
-            tokens: p.tokens !== false,
-            message: p.message !== false,
-            swipe: p.swipe !== false,
-            genTime: p.genTime !== false,
-            timestamp: p.timestamp !== false,
-            search: p.search !== false,
-        },
+        // One boolean per panel row, defaulting to shown; the key set follows
+        // DEFAULTS.panel so a new row needs no second hand-written list here.
+        panel: Object.fromEntries(Object.keys(DEFAULTS.panel).map(k => [k, p[k] !== false])),
         // Stored order first, then any keys the stored blob lacks (e.g. search
         // after an update) in their default position at the end.
         panelOrder: [...order, ...ROW_KEYS.filter(k => !order.includes(k))],
@@ -127,6 +119,19 @@ export function saveSettings() {
     const c = ctx();
     c.extensionSettings[MODULE] = settings;
     c.saveSettingsDebounced();
+}
+
+/** {left, top} from localStorage, or null when missing/corrupt (private mode). */
+export function readStoredPos(key) {
+    try {
+        const pos = JSON.parse(localStorage.getItem(key) || 'null');
+        return pos && Number.isFinite(pos.left) && Number.isFinite(pos.top) ? pos : null;
+    } catch { return null; }
+}
+
+export function writeStoredPos(key, left, top) {
+    try { localStorage.setItem(key, JSON.stringify({ left, top })); }
+    catch { /* private mode — position just won't survive a restart */ }
 }
 
 /** Index of the last message authored by the character, or -1. */
@@ -215,8 +220,6 @@ export function termsRegex(raw) {
 /** #rrggbb → rgba() with the given alpha (invalid input falls back to amber). */
 export function hexToRgba(hex, alpha) {
     const value = HEX_COLOR.test(hex) ? hex : '#ffb300';
-    const r = parseInt(value.slice(1, 3), 16);
-    const g = parseInt(value.slice(3, 5), 16);
-    const b = parseInt(value.slice(5, 7), 16);
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16));
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }

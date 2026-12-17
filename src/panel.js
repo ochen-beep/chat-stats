@@ -6,7 +6,7 @@
 
 import {
     PANEL_ID, FAB_ID, LS_PANEL, DRAG_THRESHOLD,
-    T, settings, saveSettings,
+    T, settings, saveSettings, readStoredPos, writeStoredPos,
 } from './core.js';
 // Cycle note: launchers.js imports this module (togglePanel/panelIsVisible) and
 // this module calls back into syncLaunchers. Safe — every cross-call targets a
@@ -176,18 +176,23 @@ export function syncPanelChrome() {
     // Visibility is derived here rather than only in setPanelVisible so that
     // disabling the extension hides the panel too — otherwise it would be left
     // on screen with stale numbers and no launcher to close it.
+    const wasVisible = panelIsVisible();
     panelEl.classList.toggle('cms-panel-visible', settings.enabled && settings.panelOpen);
     panelEl.classList.toggle('cms-no-avatars', !settings.panel.avatars);
     for (const row of panelEl.querySelectorAll('.cms-row')) {
         const key = /** @type {HTMLElement} */ (row).dataset.k;
         row.classList.toggle('cms-hidden', !settings.panel[key]);
     }
-    positionPanel();
+    // During a window drag placePanel() is driven by pointermove; re-anchoring
+    // here from the saved position would snap the panel back under the cursor.
+    positionPanel(!wasVisible || !panelEl.classList.contains('cms-dragging'));
 }
 
 export function setPanelValue(key, value) {
     const el = panelEl?.querySelector(`.cms-row[data-k="${key}"] .cms-value`);
-    if (el) el.textContent = value;
+    // Cheap write-skip: identical text keeps layout/paint quiet, which matters
+    // on every refresh tick during streaming.
+    if (el && el.textContent !== value) el.textContent = value;
 }
 
 export function setPanelVisible(visible) {
@@ -204,19 +209,19 @@ export function setPanelVisible(visible) {
  * ST puts a transform on <html>, so it becomes the containing block for fixed
  * elements and bottom/right anchors resolve against its (zero-height) box —
  * anchoring in px from the measured viewport sidesteps that entirely.
+ * position:false skips placement (drag/update path already set the coords).
  */
-export function positionPanel() {
+export function positionPanel(position = true) {
     if (!panelEl || !panelIsVisible()) return;
     const width = panelEl.offsetWidth || 260;
     const height = panelEl.offsetHeight || 200;
-    const saved = readSavedPanelPosition();
+    const saved = readStoredPos(LS_PANEL);
     const fits = saved
-        && Number.isFinite(saved.left) && Number.isFinite(saved.top)
         && saved.left >= 0 && saved.top >= 0
         && saved.left + width <= window.innerWidth
         && saved.top + height <= window.innerHeight;
     const pos = fits ? saved : defaultPanelPosition(width, height);
-    placePanel(clampPanelPosition(pos));
+    if (position) placePanel(clampPanelPosition(pos));
 }
 
 function defaultPanelPosition(width, height) {
@@ -246,22 +251,9 @@ function placePanel(pos) {
     panelEl.style.top = `${pos.top}px`;
 }
 
-function readSavedPanelPosition() {
-    try {
-        const raw = localStorage.getItem(LS_PANEL);
-        const pos = raw ? JSON.parse(raw) : null;
-        return pos && Number.isFinite(pos.left) && Number.isFinite(pos.top) ? pos : null;
-    } catch { return null; }
-}
-
 function savePanelPosition() {
     if (!panelEl) return;
-    try {
-        localStorage.setItem(LS_PANEL, JSON.stringify({
-            left: parseFloat(panelEl.style.left),
-            top: parseFloat(panelEl.style.top),
-        }));
-    } catch { /* private mode — position just won't survive a restart */ }
+    writeStoredPos(LS_PANEL, parseFloat(panelEl.style.left), parseFloat(panelEl.style.top));
 }
 
 /**
@@ -303,6 +295,7 @@ function makeWindowDraggable(head) {
         panelEl.classList.remove('cms-dragging');
         try { head.releasePointerCapture?.(e.pointerId); } catch { /* pointer already released */ }
         savePanelPosition();
+        positionPanel();
     };
     head.addEventListener('pointerup', end);
     head.addEventListener('pointercancel', end);
@@ -398,8 +391,21 @@ export function setSearchCounter(text) {
 
 export function togglePanel() {
     if (!settings.enabled) return;
+    const showing = !panelIsVisible();
     buildPanel();
-    setPanelVisible(!panelIsVisible());
+    setPanelVisible(showing);
+    // A freshly shown panel has blank rows (lazy build + refresh skip): fill it now.
+    if (showing) panelCallbacks?.onPanelShown?.();
+}
+
+export function buildPanelIfOpen() {
+    // Lazy build: init() must not create the panel DOM for users who keep the
+    // panel closed. The first refresh() does it when it is open.
+    if (settings.enabled && settings.panelOpen) {
+        buildPanel();
+        // On enable the rows are blank until the next event fires — fill now.
+        panelCallbacks?.onPanelShown?.();
+    }
 }
 
 export function destroyPanel() {

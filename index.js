@@ -24,14 +24,14 @@ import {
 } from './src/core.js';
 import { rebuildHighlightStyles, clearHighlightStyles } from './src/highlights.js';
 import {
-    buildPanel, setPanelVisible, positionPanel, destroyPanel, setPanelCallbacks,
+    buildPanelIfOpen, positionPanel, destroyPanel, setPanelCallbacks,
 } from './src/panel.js';
 import { observeQrBar, syncLaunchers, clampFabToViewport, shutdownLaunchers } from './src/launchers.js';
 import {
     refresh, scheduleRefresh, scheduleLateRefresh, cancelRefresh, unpin,
     trackStep, onChatScrolled, onSearchInput, searchNavigate,
     markGenerationStarted, markGenerationEnded, isGenerating, scheduleLive,
-    resetSearchCursor,
+    resetSearchCursor, invalidateRefresh,
 } from './src/refresh.js';
 import { mountSettings, unmountSettings } from './src/settings.js';
 
@@ -67,18 +67,24 @@ function bindEvents() {
     for (const name of names) {
         const handler = (...args) => {
             if (unpinEvents.has(name)) unpin();
-            // Track the generation window and throttle refreshes to stream ticks:
-            // ST rewrites chat[i].mes/DOM during streaming without per-token events.
+            // Track the generation window: ST rewrites chat[i].mes/DOM during
+            // streaming without per-token events.
             if (name === ev.GENERATION_STARTED) markGenerationStarted();
-            else if (name === ev.STREAM_TOKEN_RECEIVED) { if (isGenerating()) scheduleLive(); }
             else if (name === ev.GENERATION_ENDED) markGenerationEnded();
             // Deletion shifts every index past the deleted message.
             if (name === ev.MESSAGE_DELETED) {
                 resetSearchCursor();
                 scheduleLateRefresh();
-            } else {
-                scheduleRefresh();
+                return;
             }
+            // Stream ticks take the slow live throttle only — routing them through
+            // the fast debounce too would refresh ~12x/s during generation.
+            if (name === ev.STREAM_TOKEN_RECEIVED) {
+                if (isGenerating()) scheduleLive();
+                else scheduleRefresh();
+                return;
+            }
+            scheduleRefresh();
         };
         c.eventSource.on(name, handler);
         boundEvents.push([name, handler]);
@@ -111,15 +117,17 @@ async function init() {
     active = true;
     loadSettings();
     rebuildHighlightStyles();
-    buildPanel();
     setPanelCallbacks({
         onSearchInput,
         onSearchNavigate: searchNavigate,
         onTrackStep: trackStep,
         onChatScrolled,
         onAvatarClick,
+        onPanelShown: () => { invalidateRefresh(); scheduleRefresh(); },
     });
-    setPanelVisible(settings.panelOpen);
+    // The panel DOM is built lazily: refresh() creates it on first open, so a
+    // closed panel costs nothing.
+    buildPanelIfOpen();
     await mountSettings();
     bindEvents();
     observeQrBar();

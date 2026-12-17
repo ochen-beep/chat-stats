@@ -11,7 +11,7 @@ import {
 import { rebuildHighlightStyles, clearHighlights } from './highlights.js';
 import { syncPanelChrome } from './panel.js';
 import { syncLaunchers } from './launchers.js';
-import { scheduleRefresh } from './refresh.js';
+import { scheduleRefresh, invalidateRefresh } from './refresh.js';
 
 /** @type {AbortController | null} */
 let settingsAbort = null;
@@ -143,6 +143,7 @@ function renderGroupList() {
 }
 
 function commitSettings() {
+    invalidateRefresh();
     saveSettings();
     rebuildHighlightStyles();
     syncPanelChrome();
@@ -170,15 +171,10 @@ function bindSettings() {
     });
     bindCheckbox('cms_hl_enabled', () => settings.highlight.enabled, (v) => { settings.highlight.enabled = v; });
     bindCheckbox('cms_hl_search', () => settings.highlight.search, (v) => { settings.highlight.search = v; });
-    bindCheckbox('cms_show_avatars', () => settings.panel.avatars, (v) => { settings.panel.avatars = v; });
-    bindCheckbox('cms_show_words', () => settings.panel.words, (v) => { settings.panel.words = v; });
-    bindCheckbox('cms_show_letters', () => settings.panel.letters, (v) => { settings.panel.letters = v; });
-    bindCheckbox('cms_show_tokens', () => settings.panel.tokens, (v) => { settings.panel.tokens = v; });
-    bindCheckbox('cms_show_message', () => settings.panel.message, (v) => { settings.panel.message = v; });
-    bindCheckbox('cms_show_swipe', () => settings.panel.swipe, (v) => { settings.panel.swipe = v; });
-    bindCheckbox('cms_show_gentime', () => settings.panel.genTime, (v) => { settings.panel.genTime = v; });
-    bindCheckbox('cms_show_timestamp', () => settings.panel.timestamp, (v) => { settings.panel.timestamp = v; });
-    bindCheckbox('cms_show_search', () => settings.panel.search, (v) => { settings.panel.search = v; });
+    // Panel-row toggles: id `cms_show_<key lowercase>` ↔ settings.panel[key].
+    for (const key of Object.keys(DEFAULTS.panel)) {
+        bindCheckbox(`cms_show_${key.toLowerCase()}`, () => settings.panel[key], (v) => { settings.panel[key] = v; });
+    }
 
     const track = /** @type {HTMLSelectElement | null} */ (root.querySelector('#cms_track'));
     if (track) {

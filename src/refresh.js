@@ -7,11 +7,11 @@
 
 import {
     ctx, settings, saveSettings, lastCharIndex, lastUserIndex, countText,
-    genSeconds, formatSeconds, messageTimestamp, messageEl, PANEL_ID, T,
+    genSeconds, formatSeconds, messageTimestamp, messageEl, PANEL_ID, T, ROW_KEYS,
 } from './core.js';
 import {
     clearHighlights, rebuildHighlightStyles, applyHighlights,
-    refreshMessageHighlights, getSearchRanges, setTrackedIndexProvider,
+    applyHighlightsToTracked, getSearchRanges,
 } from './highlights.js';
 import { buildPanel, syncPanelChrome, setPanelValue, hasPanel, setSearchCounter } from './panel.js';
 import { syncLaunchers } from './launchers.js';
@@ -22,10 +22,20 @@ let refreshTimer = null;
 let liveTimer = null;
 /** Whether a generation is currently running (any message). */
 let generating = false;
+/** Snapshot of the message text the panel was last built from. When nothing
+ *  changed, refresh() skips re-highlighting and panel writes entirely. */
+let lastKey = '';
+
+/** .mes_text of the tracked message — search typing/Enter re-highlight target. */
+function trackedMessageBody() {
+    const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
+    const index = getTrackedIndex(chat);
+    if (index < 0) return null;
+    return messageEl(index)?.querySelector('.mes_text') || null;
+}
 
 // Highlights follow the same message the panel shows; refresh.js owns the
-// decision, so hand it over instead of duplicating the rules in highlights.js.
-setTrackedIndexProvider(getTrackedIndex);
+// decision, so it passes the body in instead of a provider callback.
 
 /** Message the panel currently shows, or null when following the mode default. */
 let pinnedIndex = null;
@@ -62,6 +72,13 @@ export function cancelRefresh() {
     clearTimeout(liveTimer);
     liveTimer = null;
     generating = false;
+    lastKey = '';
+}
+
+/** Settings changed in a way that alters highlight/panel output without
+ *  touching the message — force the next refresh to do full work. */
+export function invalidateRefresh() {
+    lastKey = '';
 }
 
 /** Live stats while a reply streams in. ST mutates chat[i].mes and the DOM
@@ -220,7 +237,8 @@ export function onSearchInput(text) {
     settings.search = String(text ?? '').slice(0, 200);
     saveSettings();
     searchPos = { index: -1, occ: -1 };
-    refreshMessageHighlights();
+    invalidateRefresh();
+    applyHighlightsToTracked(trackedMessageBody());
     const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
     const term = settings.search.trim().toLowerCase();
     if (!term) { setSearchCounter(''); return; }
@@ -259,7 +277,7 @@ export function searchNavigate(dir) {
     }
 
     pinTo(searchPos.index);
-    refreshMessageHighlights();
+    applyHighlightsToTracked(trackedMessageBody());
     const range = getSearchRanges()[Math.min(searchPos.occ, getSearchRanges().length - 1)];
     const node = range ? range.startContainer : null;
     const targetEl = node ? (node.nodeType === Node.TEXT_NODE ? node.parentElement : node) : messageEl(searchPos.index);
@@ -274,6 +292,7 @@ export async function refresh() {
     const chat = Array.isArray(c.chat) ? c.chat : [];
 
     if (!settings.enabled) {
+        invalidateRefresh();
         clearHighlights();
         syncPanelChrome();
         syncLaunchers();
@@ -282,8 +301,9 @@ export async function refresh() {
 
     const index = getTrackedIndex(chat);
     if (index < 0) {
+        invalidateRefresh();
         clearHighlights();
-        for (const key of ['words', 'letters', 'tokens', 'message', 'swipe', 'genTime', 'timestamp']) setPanelValue(key, '—');
+        for (const key of ROW_KEYS) setPanelValue(key, '—');
         return;
     }
     // The cursor only makes sense while the panel shows the message it points at.
@@ -293,6 +313,18 @@ export async function refresh() {
     const mesEl = messageEl(index);
     const body = mesEl?.querySelector('.mes_text') || null;
     const text = typeof msg.mes === 'string' ? msg.mes : '';
+
+    // Nothing observable changed (same message, same text, same swipe, same
+    // cached token count): skip the highlight rebuild and all panel writes.
+    // This is what keeps event storms (many handlers per ST action, stream
+    // bursts) from costing anything beyond a countText().
+    const key = `${index}|${msg.swipe_id ?? 0}|${text}|${msg.extra?.token_count ?? ''}|${msg.gen_finished ?? ''}|${msg.send_date ?? ''}`;
+    if (key === lastKey && hasPanel()) {
+        if (mesEl && body) applyHighlights(body);
+        return;
+    }
+    lastKey = key;
+
     const { words, letters } = countText(text);
 
     rebuildHighlightStyles();
@@ -303,20 +335,25 @@ export async function refresh() {
     buildPanel();
     syncPanelChrome();
 
-    const charImg = document.querySelector(`#${PANEL_ID} .cms-avatar-char`);
+    const charImg = /** @type {HTMLImageElement | null} */ (document.querySelector(`#${PANEL_ID} .cms-avatar-char`));
     if (charImg) {
-        charImg.setAttribute('src', avatarSrc(index));
-        // The visible name labels are gone; the name lives in the tooltip/alt.
-        charImg.alt = msg.name || c.name2 || '';
+        const src = avatarSrc(index);
+        // Skip identical src writes: each setAttribute('src') triggers an image
+        // reload/re-decode on some browsers even for the same URL.
+        if (charImg.getAttribute('src') !== src) charImg.setAttribute('src', src);
+        const alt = msg.name || c.name2 || '';
+        if (charImg.alt !== alt) charImg.alt = alt;
     }
 
     const userIdx = lastUserIndex(chat);
-    const userImg = document.querySelector(`#${PANEL_ID} .cms-avatar-user`);
+    const userImg = /** @type {HTMLImageElement | null} */ (document.querySelector(`#${PANEL_ID} .cms-avatar-user`));
     if (userImg) {
         userImg.classList.toggle('cms-hidden', userIdx < 0);
         if (userIdx >= 0) {
-            userImg.setAttribute('src', avatarSrc(userIdx));
-            userImg.alt = chat[userIdx].name || c.name1 || '';
+            const src = avatarSrc(userIdx);
+            if (userImg.getAttribute('src') !== src) userImg.setAttribute('src', src);
+            const alt = chat[userIdx].name || c.name1 || '';
+            if (userImg.alt !== alt) userImg.alt = alt;
         }
     }
 
@@ -338,6 +375,8 @@ export async function refresh() {
     }
     setPanelValue('tokens', '…');
     try {
+        // Only ask the tokenizer when the panel is actually on screen.
+        if (!hasPanel()) return;
         const tokens = await c.getTokenCountAsync(text, 0);
         if (seq !== refreshSeq) return;
         setPanelValue('tokens', String(tokens));

@@ -4,7 +4,7 @@
  * floating button (FAB). Both toggle the stats panel.
  */
 
-import { BAR_ID, FAB_ID, LS_FAB, DRAG_THRESHOLD, ctx, T, settings } from './core.js';
+import { BAR_ID, FAB_ID, LS_FAB, DRAG_THRESHOLD, ctx, T, settings, readStoredPos, writeStoredPos } from './core.js';
 import { panelIsVisible, togglePanel } from './panel.js';
 
 /** @type {MutationObserver | null} */
@@ -36,11 +36,10 @@ function makeLauncherButton(id, className, iconClass) {
     btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        togglePanel();
-        syncLaunchers();
+        togglePanel(); // setPanelVisible inside already runs syncLaunchers
     });
     btn.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePanel(); syncLaunchers(); }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePanel(); }
     });
     return btn;
 }
@@ -70,8 +69,8 @@ function ensureBarButton() {
 
 /**
  * ST builds the quick-reply bar several seconds after #send_form exists, and rebuilds it on
- * chat switches. Watching the whole body guarantees we catch it either way; the throttle keeps
- * streaming mutations from starving the retry.
+ * chat switches. Watching the #send_form subtree catches it either way; the throttle keeps
+ * other mutations from starving the retry.
  */
 export function observeQrBar() {
     if (qrObserver) return;
@@ -81,7 +80,10 @@ export function observeQrBar() {
             if (qrDebounce) return;
             qrDebounce = setTimeout(() => { qrDebounce = null; ensureBarButton(); }, 150);
         });
-        qrObserver.observe(document.body, { childList: true, subtree: true });
+        // The QR bar lives inside #send_form — watching just that subtree keeps
+        // chat streaming mutations (the bulk of ST DOM churn) out of the observer.
+        const form = document.getElementById('send_form');
+        qrObserver.observe(form || document.body, { childList: true, subtree: true });
     };
     if (document.body) { attach(); return; }
     const c = ctx();
@@ -92,14 +94,6 @@ export function observeQrBar() {
 }
 
 // ── Floating button ──
-
-function readFabPosition() {
-    try {
-        const raw = localStorage.getItem(LS_FAB);
-        const pos = raw ? JSON.parse(raw) : null;
-        return pos && Number.isFinite(pos.left) && Number.isFinite(pos.top) ? pos : null;
-    } catch { return null; }
-}
 
 function clampFab(left, top) {
     const maxLeft = Math.max(0, window.innerWidth - FAB_SIZE);
@@ -123,13 +117,12 @@ function ensureFab() {
     }
     if (existing) return;
     const fab = makeLauncherButton(FAB_ID, 'cms-fab', 'fa-chart-simple');
-    const saved = readFabPosition();
+    const saved = readStoredPos(LS_FAB);
     const fallback = {
         left: window.innerWidth - FAB_SIZE - (window.innerWidth < 768 ? 16 : 20),
         top: window.innerHeight - FAB_SIZE - (window.innerWidth < 768 ? 120 : 84),
     };
     placeFab(fab, saved?.left ?? fallback.left, saved?.top ?? fallback.top);
-
     let dragging = false;
     let moved = false;
     let offsetX = 0;
@@ -158,14 +151,7 @@ function ensureFab() {
         if (fab.hasPointerCapture?.(e.pointerId)) fab.releasePointerCapture(e.pointerId);
         dragging = false;
         fab.classList.remove('cms-fab-dragging');
-        if (moved) {
-            try {
-                localStorage.setItem(LS_FAB, JSON.stringify({
-                    left: parseFloat(fab.style.left),
-                    top: parseFloat(fab.style.top),
-                }));
-            } catch { /* private mode — position just won't survive a restart */ }
-        }
+        if (moved) writeStoredPos(LS_FAB, parseFloat(fab.style.left), parseFloat(fab.style.top));
     });
     fab.addEventListener('pointercancel', () => {
         dragging = false;

@@ -5,11 +5,7 @@
  * and re-highlighting is a range rebuild rather than a full message reflow.
  */
 
-import { ctx, settings, lastCharIndex, messageEl, termsRegex, hexToRgba, MAX_GROUPS } from './core.js';
-
-/** Set by refresh.js at init: returns the message index the panel tracks. */
-let trackedIndexFn = null;
-export function setTrackedIndexProvider(fn) { trackedIndexFn = typeof fn === 'function' ? fn : null; }
+import { settings, termsRegex, hexToRgba, MAX_GROUPS } from './core.js';
 
 const HL_PREFIX = 'cms-';
 const SEARCH_COLOR = '#ffd54f';
@@ -129,21 +125,11 @@ export function applyHighlights(mesEl) {
 /**
  * Search-as-you-type highlights the message the panel currently tracks, not
  * always the last character one (stepping back keeps the marks useful).
+ * The caller passes the .mes_text of that message — refresh.js owns the
+ * tracked-index decision, so no reverse dependency from here.
  */
-export function refreshMessageHighlights() {
-    const body = trackedMessageBody();
+export function applyHighlightsToTracked(body) {
     applyHighlights(body);
-}
-
-/** .mes_text of the message the panel follows: pinned → tracked → last char. */
-export function trackedMessageBody() {
-    const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
-    if (!chat.length) return null;
-    let index = lastCharIndex(chat);
-    const provided = trackedIndexFn?.(chat);
-    if (Number.isSafeInteger(provided) && provided >= 0 && provided < chat.length) index = provided;
-    if (index < 0) return null;
-    return messageEl(index)?.querySelector('.mes_text') || null;
 }
 
 /** Full teardown: drop ranges and the adopted sheet (extension disable). */
