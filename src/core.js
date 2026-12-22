@@ -189,12 +189,17 @@ export function formatSeconds(seconds) {
     return `${m}${T('m', 'cms-minutes')} ${total - m * 60}${sec}`;
 }
 
-/** Message send time, formatted like ST's own timestamps ("LL LT"). */
+/**
+ * Message send time in moment's short form ("lll"): the month is abbreviated
+ * the way the current locale prefers. The long "LL LT" form spells the month
+ * out in full, and since the panel is fit-content that one row sets the
+ * width of the whole widget.
+ */
 export function messageTimestamp(msg) {
     if (!msg?.send_date) return null;
     try {
         const moment = ctx().timestampToMoment(msg.send_date);
-        return moment?.isValid?.() ? moment.format('LL LT') : null;
+        return moment?.isValid?.() ? moment.format('lll') : null;
     } catch { return null; }
 }
 
