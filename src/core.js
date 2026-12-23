@@ -139,21 +139,10 @@ export function writeStoredPos(key, left, top) {
 }
 
 /** Index of the last message authored by the character, or -1. */
-export function lastCharIndex(chat) {
-    for (let i = chat.length - 1; i >= 0; i--) {
-        const m = chat[i];
-        if (m && !m.is_user && !m.is_system) return i;
-    }
-    return -1;
-}
+export const lastCharIndex = (chat) => chat.findLastIndex((m) => m && !m.is_user && !m.is_system);
 
 /** Index of the last message authored by the user, or -1. */
-export function lastUserIndex(chat) {
-    for (let i = chat.length - 1; i >= 0; i--) {
-        if (chat[i]?.is_user) return i;
-    }
-    return -1;
-}
+export const lastUserIndex = (chat) => chat.findLastIndex((m) => Boolean(m?.is_user));
 
 /** Chat message element by its index, or null when it is not rendered. */
 export function messageEl(index) {
@@ -236,12 +225,12 @@ export function countTextMatches(parts, regex) {
     return total;
 }
 
-/** Comma/newline separated terms in the order typed, trimmed and deduplicated. */
+/** Comma/semicolon/newline separated terms in the order typed, trimmed and deduplicated. */
 export function termsOf(raw) {
     return [...new Set(String(raw || '').split(/[,;\n]+/).map(t => t.trim()).filter(Boolean))];
 }
 
-/** Comma/newline separated terms → one case-insensitive regex, longest first. */
+/** Comma/semicolon/newline separated terms → one case-insensitive regex, longest first. */
 export function termsRegex(raw) {
     const terms = termsOf(raw).sort((a, b) => b.length - a.length);
     if (!terms.length) return null;

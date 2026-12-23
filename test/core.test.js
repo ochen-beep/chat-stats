@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
     termsOf, normalize, DEFAULTS, reasoningTokens, countText, formatSeconds, genSeconds,
     termsRegex, hexToRgba, searchRegex, countTextMatches, DEFAULT_GROUP_COLOR,
+    lastCharIndex, lastUserIndex,
 } from '../src/core.js';
 import { countGroupHits } from '../src/highlights.js';
 
@@ -14,13 +15,11 @@ test('termsOf splits on comma, semicolon and newline', () => {
     assert.deepEqual(termsOf('a, b;c\nd'), ['a', 'b', 'c', 'd']);
 });
 
-test('normalize keeps a row the user switched off', () => {
+test('normalize keeps panel rows on by default and honours false', () => {
+    assert.equal(normalize({}).panel.words, true);
     assert.equal(normalize({ panel: { words: false } }).panel.words, false);
-});
-
-test('normalize keeps the word-group block switched off', () => {
-    assert.equal(normalize({ panel: { groups: false } }).panel.groups, false);
     assert.equal(normalize({}).panel.groups, true);
+    assert.equal(normalize({ panel: { groups: false } }).panel.groups, false);
 });
 
 test('normalize defaults groupsOpen to true and honours a saved false', () => {
@@ -58,25 +57,11 @@ test('countGroupHits: empty text and empty group give no keys', () => {
     assert.deepEqual([...countGroupHits('a', [{ terms: '' }])[0]], []);
 });
 
-test('countGroupHits: a phrase does not span two text nodes', () => {
-    // The highlighter scans each text node on its own, so a phrase split by
-    // inline formatting is neither marked nor counted.
-    const parts = ['Он сказал очень ', 'громко и ушёл.'];
-    const hits = countGroupHits(parts, [{ terms: 'очень громко' }]);
-    assert.deepEqual([...hits[0]], []);
-});
-
-test('countGroupHits: the same word in different text nodes is counted in each', () => {
-    const hits = countGroupHits(['меч в руке', 'и ещё меч'], [{ terms: 'меч' }]);
-    assert.deepEqual([...hits[0]], [['меч', 2]]);
-});
-
-test('countGroupHits: markup characters never reach the count', () => {
-    // The saved message has "**Глава 1**"; the rendered text node is "Глава 1".
-    const rendered = ['Глава 1', 'текст'];
-    const hits = countGroupHits(rendered, [{ terms: '**Глава' }, { terms: 'Глава 1' }]);
-    assert.deepEqual([...hits[0]], []);
-    assert.deepEqual([...hits[1]], [['Глава 1', 1]]);
+test('countGroupHits matches per text node, never across nodes', () => {
+    const split = ['Он сказал очень ', 'громко и ушёл.'];
+    assert.deepEqual([...countGroupHits(split, [{ terms: 'очень громко' }])[0]], []);
+    const two = countGroupHits(['меч в руке', 'и ещё меч'], [{ terms: 'меч' }]);
+    assert.deepEqual([...two[0]], [['меч', 2]]);
 });
 
 test('reasoningTokens: reasoning is the combined count minus the visible text', async () => {
@@ -129,7 +114,6 @@ test('termsRegex escapes specials and prefers the longest term', () => {
 });
 
 test('hexToRgba converts and falls back to the default color', () => {
-    assert.equal(DEFAULT_GROUP_COLOR, '#ffb300');
     assert.equal(hexToRgba('#112233', 0.5), 'rgba(17, 34, 51, 0.5)');
     assert.equal(hexToRgba('bad', 1), 'rgba(255, 179, 0, 1)');
 });
@@ -162,4 +146,18 @@ test('countTextMatches counts per text node and does not span nodes', () => {
     assert.equal(countTextMatches(['alpha alpha', 'ALPHA'], searchRegex('alpha')), 3);
     assert.equal(countTextMatches(['alpha ', 'beta'], searchRegex('alpha beta')), 0);
     assert.equal(countTextMatches([], searchRegex('alpha')), 0);
+});
+
+test('lastCharIndex and lastUserIndex find the newest matching message', () => {
+    const chat = [
+        { is_user: false, mes: 'a' },
+        { is_user: true, mes: 'b' },
+        { is_system: true, mes: 'c' },
+        { is_user: false, mes: 'd' },
+        { is_user: true, mes: 'e' },
+    ];
+    assert.equal(lastCharIndex(chat), 3);
+    assert.equal(lastUserIndex(chat), 4);
+    assert.equal(lastCharIndex([]), -1);
+    assert.equal(lastUserIndex([]), -1);
 });

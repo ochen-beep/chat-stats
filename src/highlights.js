@@ -44,7 +44,6 @@ export function rebuildHighlightStyles() {
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, hlSheet];
     }
     const rules = hlSheet.cssRules;
-    // style-only mutation keeps the recalc scoped to changed values.
     settings.groups.forEach((g, i) => {
         rules[i].style.backgroundColor = hexToRgba(g.color, settings.highlight.opacity);
     });
@@ -91,12 +90,9 @@ function buildHighlight(nodes, regex) {
 }
 
 /**
- * Match count per term for each group, for the panel's group rows. One Map per
- * group: term → count, holding only terms that matched. Each match goes to the
- * longest-fitting term so the counts add up to the painted highlights.
- * `parts` is the text as the highlighter scans it (one string per text node),
- * so a phrase split by inline formatting matches neither, and markup
- * characters never reach the count.
+ * Match count per term per group over rendered text parts (one string per text
+ * node). Each match goes to the longest-fitting term so counts add up to the
+ * painted highlights; phrases split across nodes do not match.
  */
 export function countGroupHits(parts, groups) {
     const chunks = Array.isArray(parts) ? parts : [String(parts ?? '')];

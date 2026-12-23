@@ -35,10 +35,6 @@ import {
 } from './src/refresh.js';
 import { mountSettings, unmountSettings } from './src/settings.js';
 
-// ══════════════════════════════════════════════════════════════════════════════
-// LIFECYCLE
-// ══════════════════════════════════════════════════════════════════════════════
-
 /** @type {Array<[string, Function]>} */
 let boundEvents = [];
 let active = false;
@@ -143,13 +139,12 @@ function cleanup() {
     destroyPanel();
 }
 
-export async function onActivate() {
-    try { await init(); } catch (e) { console.error('[Chat Metrics] init failed', e); }
+async function runInit(label) {
+    try { await init(); } catch (e) { console.error(`[Chat Metrics] ${label} failed`, e); }
 }
 
-export async function onEnable() {
-    try { await init(); } catch (e) { console.error('[Chat Metrics] enable failed', e); }
-}
+export const onActivate = () => runInit('init');
+export const onEnable = () => runInit('enable');
 
 export function onDisable() {
     try { cleanup(); } catch (e) { console.error('[Chat Metrics] cleanup failed', e); }

@@ -9,7 +9,7 @@ import {
     ctx, T, settings, saveSettings, clampNum,
 } from './core.js';
 import { rebuildHighlightStyles, clearHighlights } from './highlights.js';
-import { syncPanelChrome } from './panel.js';
+import { syncPanelChrome, onActivate } from './panel.js';
 import { syncLaunchers } from './launchers.js';
 import { scheduleRefresh, invalidateRefresh } from './refresh.js';
 
@@ -128,10 +128,7 @@ function renderGroupList() {
         remove.tabIndex = 0;
         remove.title = T('Delete group');
         const drop = () => { settings.groups.splice(index, 1); commitSettings(); renderGroupList(); };
-        remove.addEventListener('click', drop);
-        remove.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); drop(); }
-        });
+        onActivate(remove, drop);
 
         row.append(toggle, swatches, color, name, terms, remove);
         list.append(row);

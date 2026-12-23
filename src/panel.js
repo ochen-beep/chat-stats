@@ -28,11 +28,7 @@ let panelEl = null;
 /** @type {(() => void) | null} */
 let scrollCleanup = null;
 
-/**
- * Business-logic handlers registered from refresh.js (search typing/Enter,
- * track stepping, chat scroll ticks). The panel stays pure UI and knows
- * nothing about stats or highlighting.
- */
+/** UI callbacks supplied by refresh.js; the panel owns no stats logic. */
 let panelCallbacks = null;
 
 export function setPanelCallbacks(cb) {
@@ -43,6 +39,18 @@ export const hasPanel = () => Boolean(panelEl);
 
 export function panelIsVisible() {
     return Boolean(panelEl?.classList.contains('cms-panel-visible'));
+}
+
+/** Wire a custom role=button element for click and Enter/Space activation. */
+export function onActivate(el, handler) {
+    el.addEventListener('click', handler);
+    el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            handler();
+        }
+    });
 }
 
 function buildStatRow(key) {
@@ -119,10 +127,7 @@ export function buildPanel() {
         btn.setAttribute('role', 'button');
         btn.tabIndex = 0;
         btn.title = T(title);
-        btn.addEventListener('click', () => panelCallbacks?.onTrackStep?.(delta));
-        btn.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); panelCallbacks?.onTrackStep?.(delta); }
-        });
+        onActivate(btn, () => panelCallbacks?.onTrackStep?.(delta));
         return btn;
     };
 
@@ -131,10 +136,7 @@ export function buildPanel() {
     close.setAttribute('role', 'button');
     close.tabIndex = 0;
     close.title = T('Hide panel');
-    close.addEventListener('click', () => setPanelVisible(false));
-    close.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPanelVisible(false); }
-    });
+    onActivate(close, () => setPanelVisible(false));
 
     head.append(charImg, userImg, stepBtn('cms-track-prev', 'fa-chevron-up', 'Previous message', -1), stepBtn('cms-track-next', 'fa-chevron-down', 'Next message', 1), close);
     makeWindowDraggable(head);
@@ -169,10 +171,7 @@ export function buildPanel() {
         saveSettings();
         renderGroups(lastGroups, lastHits);
     };
-    groupsHead.addEventListener('click', toggleGroups);
-    groupsHead.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroups(); }
-    });
+    onActivate(groupsHead, toggleGroups);
     const groupsList = document.createElement('div');
     groupsList.className = 'cms-groups-list';
     groups.append(groupsHead, groupsList);
@@ -273,10 +272,7 @@ function buildGroup(group, hitMap, index) {
         else expandedGroups.add(key);
         renderGroups(lastGroups, lastHits);
     };
-    row.addEventListener('click', toggle);
-    row.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
-    });
+    onActivate(row, toggle);
     wrap.append(row);
 
     if (expandedGroups.has(key)) {
@@ -309,10 +305,8 @@ function buildGroup(group, hitMap, index) {
 }
 
 /**
- * Fill the group block with one row per enabled group: colour dot, name and
- * match count in the tracked message. Clicking a row shows its words. The
- * block stays hidden while the "Word groups" toggle is off or no enabled
- * group exists.
+ * Fill the group block with one row per enabled group; clicking a row toggles
+ * its word breakdown. Hidden while the "Word groups" toggle is off or empty.
  */
 export function renderGroups(groups, hits) {
     lastGroups = Array.isArray(groups) ? groups : [];
@@ -346,7 +340,6 @@ export function setTokensValue(visible, reasoning) {
     const el = panelEl?.querySelector('.cms-row[data-k="tokens"] .cms-value');
     if (!el) return;
     const full = reasoning == null ? String(visible) : `${reasoning} (${visible})`;
-    // Cheap write-skip: identical text keeps layout/paint quiet during streaming.
     if (el.textContent === full) return;
     if (reasoning == null) {
         el.textContent = full;
@@ -554,7 +547,6 @@ export function togglePanel() {
     const showing = !panelIsVisible();
     buildPanel();
     setPanelVisible(showing);
-    // A freshly shown panel has blank rows (lazy build + refresh skip): fill it now.
     if (showing) panelCallbacks?.onPanelShown?.();
 }
 
@@ -563,7 +555,6 @@ export function buildPanelIfOpen() {
     // panel closed. The first refresh() does it when it is open.
     if (settings.enabled && settings.panelOpen) {
         buildPanel();
-        // On enable the rows are blank until the next event fires — fill now.
         panelCallbacks?.onPanelShown?.();
     }
 }

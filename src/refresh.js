@@ -101,6 +101,13 @@ function avatarSrc(index) {
     return messageEl(index)?.querySelector('.avatar img')?.getAttribute('src') || '';
 }
 
+/** Update image only when changed: setAttribute('src') triggers a reload on some browsers. */
+function syncAvatar(img, src, alt) {
+    if (!img) return;
+    if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+    if (img.alt !== alt) img.alt = alt;
+}
+
 /**
  * Which message the widget tracks:
  *   pinned (manual step / search jump) → that message;
@@ -216,7 +223,7 @@ function scanMatches(chat, term) {
     return { counts, total };
 }
 
-function updateSearchCounter(chat, term, counts, total) {
+function updateSearchCounter(term, counts, total) {
     if (!term) { setSearchCounter(''); return; }
     if (!total) { setSearchCounter(T('No matches')); return; }
     if (searchPos.occ < 0 || searchPos.index < 0) { setSearchCounter(String(total)); return; }
@@ -256,13 +263,11 @@ export function searchNavigate(dir) {
     if (searchPos.index < 0 || searchPos.index >= chat.length) searchPos = { index: tracked, occ: -1 };
     searchPos.occ += dir;
     if (searchPos.occ >= (counts[searchPos.index] ?? 0)) {
-        // next message below with a match, wrapping to the top
         let j = searchPos.index + 1;
         while (j < chat.length && !counts[j]) j++;
         if (j >= chat.length) { j = 0; while (j < chat.length && !counts[j]) j++; }
         if (counts[j]) { searchPos = { index: j, occ: 0 }; }
     } else if (searchPos.occ < 0) {
-        // previous message above with a match, wrapping from the bottom
         let j = searchPos.index - 1;
         while (j >= 0 && !counts[j]) j--;
         if (j < 0) { j = chat.length - 1; while (j >= 0 && !counts[j]) j--; }
@@ -276,7 +281,7 @@ export function searchNavigate(dir) {
     const node = range ? range.startContainer : null;
     const targetEl = node ? (node.nodeType === Node.TEXT_NODE ? node.parentElement : node) : messageEl(searchPos.index);
     targetEl?.scrollIntoView({ block: 'center' });
-    updateSearchCounter(chat, term, counts, total);
+    updateSearchCounter(term, counts, total);
     scheduleRefresh();
 }
 
@@ -331,25 +336,13 @@ export async function refresh() {
     syncPanelChrome();
 
     const charImg = /** @type {HTMLImageElement | null} */ (document.querySelector(`#${PANEL_ID} .cms-avatar-char`));
-    if (charImg) {
-        const src = avatarSrc(index);
-        // Skip identical src writes: each setAttribute('src') triggers an image
-        // reload/re-decode on some browsers even for the same URL.
-        if (charImg.getAttribute('src') !== src) charImg.setAttribute('src', src);
-        const alt = msg.name || c.name2 || '';
-        if (charImg.alt !== alt) charImg.alt = alt;
-    }
+    syncAvatar(charImg, avatarSrc(index), msg.name || c.name2 || '');
 
     const userIdx = lastUserIndex(chat);
     const userImg = /** @type {HTMLImageElement | null} */ (document.querySelector(`#${PANEL_ID} .cms-avatar-user`));
     if (userImg) {
         userImg.classList.toggle('cms-hidden', userIdx < 0);
-        if (userIdx >= 0) {
-            const src = avatarSrc(userIdx);
-            if (userImg.getAttribute('src') !== src) userImg.setAttribute('src', src);
-            const alt = chat[userIdx].name || c.name1 || '';
-            if (userImg.alt !== alt) userImg.alt = alt;
-        }
+        if (userIdx >= 0) syncAvatar(userImg, avatarSrc(userIdx), chat[userIdx].name || c.name1 || '');
     }
 
     setPanelValue('words', String(words));

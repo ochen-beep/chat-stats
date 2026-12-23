@@ -5,13 +5,11 @@
  */
 
 import { BAR_ID, FAB_ID, LS_FAB, DRAG_THRESHOLD, ctx, T, settings, readStoredPos, writeStoredPos } from './core.js';
-import { panelIsVisible, togglePanel } from './panel.js';
+import { panelIsVisible, togglePanel, onActivate } from './panel.js';
 
 /** @type {MutationObserver | null} */
 let qrObserver = null;
 let qrDebounce = null;
-let barRetry = null;
-let barRetryLeft = 40;
 
 const FAB_SIZE = 36;
 
@@ -33,13 +31,10 @@ function makeLauncherButton(id, className, iconClass, canToggle = () => true) {
     icon.className = `fa-solid ${iconClass}`;
     icon.setAttribute('aria-hidden', 'true');
     btn.append(icon);
-    btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
+    onActivate(btn, (e) => {
+        e?.preventDefault?.();
+        e?.stopPropagation?.();
         if (canToggle()) togglePanel();
-    });
-    btn.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePanel(); }
     });
     return btn;
 }
@@ -49,20 +44,10 @@ function ensureBarButton() {
     const existing = document.getElementById(BAR_ID);
     if (!settings.enabled || !wantBar) {
         existing?.remove();
-        clearTimeout(barRetry);
-        barRetry = null;
         return;
     }
     const host = qrHost();
-    if (!host) {
-        // The bar is still being built — keep trying for a while in case mutations stay quiet.
-        if (!barRetry && barRetryLeft > 0) {
-            barRetryLeft--;
-            barRetry = setTimeout(() => { barRetry = null; ensureBarButton(); }, 500);
-        }
-        return;
-    }
-    barRetryLeft = 40;
+    if (!host) return;
     const btn = existing || makeLauncherButton(BAR_ID, 'qr--button menu_button interactable cms-launcher', 'fa-chart-simple');
     if (btn.parentElement !== host) host.append(btn);
 }
@@ -180,9 +165,6 @@ export function clampFabToViewport() {
 export function shutdownLaunchers() {
     clearTimeout(qrDebounce);
     qrDebounce = null;
-    clearTimeout(barRetry);
-    barRetry = null;
-    barRetryLeft = 40;
     qrObserver?.disconnect();
     qrObserver = null;
     document.getElementById(FAB_ID)?.remove();

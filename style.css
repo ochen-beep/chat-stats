@@ -4,10 +4,6 @@
  * follows the user's theme instead of fighting it.
  */
 
-/* ══════════════════════════════════════════════════════════
-   FLOATING STATS PANEL
-   ══════════════════════════════════════════════════════════ */
-
 .cms-panel {
     position: fixed;
     /* left/top are set in px by positionPanel (ST's <html> transform breaks
@@ -63,31 +59,29 @@
 .cms-panel .cms-avatar[src=""],
 .cms-panel .cms-avatar:not([src]) { visibility: hidden; }
 
-.cms-panel .cms-close {
+.cms-panel .cms-close,
+.cms-panel .cms-track-btn {
     flex: none;
-    width: 22px;
-    height: 22px;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 6px;
     cursor: pointer;
     opacity: 0.55;
+}
+
+.cms-panel .cms-close {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
     font-size: 13px;
 }
 
 /* Track chevrons (previous / next message). The first one pushes the whole
    cluster to the right edge of the head strip. */
 .cms-panel .cms-track-btn {
-    flex: none;
     width: 18px;
     height: 22px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
     border-radius: 5px;
-    cursor: pointer;
-    opacity: 0.55;
     font-size: 11px;
 }
 
@@ -113,8 +107,11 @@
     touch-action: none;
 }
 
-.cms-panel .cms-label { opacity: 0.6; font-size: 12px; }
-.cms-panel .cms-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cms-panel .cms-label,
+.cms-panel .cms-groups-title { opacity: 0.6; font-size: 12px; }
+.cms-panel .cms-value,
+.cms-panel .cms-groups-sum,
+.cms-panel .cms-group-total { font-weight: 600; font-variant-numeric: tabular-nums; }
 /* Reasoning tokens next to the token count: quiet gray parentheses. */
 .cms-panel .cms-token-reason { opacity: 0.55; font-weight: 400; }
 
@@ -138,9 +135,7 @@
     cursor: pointer;
 }
 
-.cms-panel .cms-groups-title { opacity: 0.6; font-size: 12px; }
 .cms-panel .cms-groups-meta { display: flex; align-items: center; gap: 6px; }
-.cms-panel .cms-groups-sum { font-weight: 600; font-variant-numeric: tabular-nums; }
 .cms-panel .cms-groups-chev { font-size: 9px; opacity: 0.5; transition: transform 0.15s; }
 .cms-panel .cms-groups-closed .cms-groups-chev { transform: rotate(-90deg); }
 
@@ -204,11 +199,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     max-width: 150px;
-}
-
-.cms-panel .cms-group-total {
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
 }
 
 .cms-panel .cms-group-zero .cms-group-label,
@@ -275,10 +265,6 @@
 
 .cms-hidden { display: none !important; }
 
-/* ══════════════════════════════════════════════════════════
-   LAUNCHERS
-   ══════════════════════════════════════════════════════════ */
-
 #cms_launcher {
     width: 36px;
     min-width: 36px;
@@ -322,10 +308,6 @@
     cursor: grabbing;
     opacity: 0.85;
 }
-
-/* ══════════════════════════════════════════════════════════
-   SETTINGS PANEL
-   ══════════════════════════════════════════════════════════ */
 
 #cms_settings { font-size: 13px; line-height: 1.5; }
 #cms_settings .inline-drawer-content { padding: 2px 10px 10px; box-sizing: border-box; }
@@ -444,13 +426,7 @@
 
 #cms_settings .cms-btnrow { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 
-/* ══════════════════════════════════════════════════════════
-   MOBILE
-   ══════════════════════════════════════════════════════════ */
-
 @media (max-width: 768px) {
-    /* The base fit-content width already fits the phone (max-width caps it). */
-
     /* iOS zooms the page when a field below 16px gets focus. */
     #cms_settings input.text_pole,
     #cms-panel .cms-search-input { font-size: 16px; }
