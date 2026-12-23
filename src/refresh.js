@@ -7,13 +7,15 @@
 
 import {
     ctx, settings, saveSettings, lastCharIndex, lastUserIndex, countText,
-    genSeconds, formatSeconds, messageTimestamp, messageEl, PANEL_ID, T, ROW_KEYS,
+    genSeconds, formatSeconds, messageTimestamp, messageEl, PANEL_ID, T, ROW_KEYS, reasoningTokens,
 } from './core.js';
 import {
     clearHighlights, rebuildHighlightStyles, applyHighlights,
-    applyHighlightsToTracked, getSearchRanges,
+    applyHighlightsToTracked, getSearchRanges, countGroupHits, textParts,
 } from './highlights.js';
-import { buildPanel, syncPanelChrome, setPanelValue, hasPanel, setSearchCounter } from './panel.js';
+import {
+    buildPanel, syncPanelChrome, setPanelValue, setTokensValue, renderGroups, hasPanel, setSearchCounter,
+} from './panel.js';
 import { syncLaunchers } from './launchers.js';
 
 let refreshSeq = 0;
@@ -304,6 +306,7 @@ export async function refresh() {
         invalidateRefresh();
         clearHighlights();
         for (const key of ROW_KEYS) setPanelValue(key, '—');
+        renderGroups([], []);
         return;
     }
     // The cursor only makes sense while the panel shows the message it points at.
@@ -318,7 +321,7 @@ export async function refresh() {
     // cached token count): skip the highlight rebuild and all panel writes.
     // This is what keeps event storms (many handlers per ST action, stream
     // bursts) from costing anything beyond a countText().
-    const key = `${index}|${msg.swipe_id ?? 0}|${text}|${msg.extra?.token_count ?? ''}|${msg.gen_finished ?? ''}|${msg.send_date ?? ''}`;
+    const key = `${index}|${msg.swipe_id ?? 0}|${text}|${msg.extra?.token_count ?? ''}|${msg.extra?.reasoning?.length ?? 0}|${msg.gen_finished ?? ''}|${msg.send_date ?? ''}`;
     if (key === lastKey && hasPanel()) {
         if (mesEl && body) applyHighlights(body);
         return;
@@ -365,11 +368,16 @@ export async function refresh() {
     setPanelValue('genTime', formatSeconds(genSeconds(msg)));
     setPanelValue('timestamp', messageTimestamp(msg) ?? '—');
 
-    // Tokens: ST stores the count when "Show token counts" is on. During an
-    // active generation that count belongs to the previous swipe, so show an
-    // in-progress placeholder instead of a stale number.
+    // Word-group counts for the tracked message. Counted over the same text
+    // nodes the highlighter scans, so the numbers always match the markers.
+    renderGroups(settings.groups, countGroupHits(body ? textParts(body) : [text], settings.groups));
+
+    // Tokens: reasoning tokens as the main number, visible-text tokens in gray
+    // parentheses (see setTokensValue). The host's stored count also includes
+    // reasoning, but can be stale, so it is used only without reasoning.
+    const reasoning = String(msg.extra?.reasoning || '');
     const cached = msg.extra?.token_count;
-    if (Number.isFinite(cached) && cached > 0 && !generating) {
+    if (!reasoning && Number.isFinite(cached) && cached > 0 && !generating) {
         setPanelValue('tokens', String(cached));
         return;
     }
@@ -379,7 +387,12 @@ export async function refresh() {
         if (!hasPanel()) return;
         const tokens = await c.getTokenCountAsync(text, 0);
         if (seq !== refreshSeq) return;
-        setPanelValue('tokens', String(tokens));
+        let reasoningCount = null;
+        if (reasoning) {
+            reasoningCount = await reasoningTokens(text, reasoning, (s) => c.getTokenCountAsync(s, 0));
+            if (seq !== refreshSeq) return;
+        }
+        setTokensValue(tokens, reasoningCount);
     } catch (e) {
         if (seq !== refreshSeq) return;
         console.warn('[Chat Metrics] token count failed', e);

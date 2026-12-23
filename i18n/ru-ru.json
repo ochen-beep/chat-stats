@@ -45,5 +45,9 @@
     "Words, comma separated": "Слова через запятую",
     "Delete group": "Удалить группу",
     "cms-seconds": "с",
-    "cms-minutes": "м"
+    "cms-minutes": "м",
+    "Reasoning tokens": "Токены размышлений",
+    "No matches:": "Без совпадений:",
+    "Group": "Группа",
+    "Text tokens": "Токены текста"
 }

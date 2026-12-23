@@ -27,6 +27,7 @@ export const DEFAULTS = {
     enabled: true,
     launcherMode: 'both',      // 'bar' | 'floating' | 'both'
     panelOpen: true,
+    groupsOpen: true,          // word-group block in the panel: list expanded
     track: 'last',             // 'last' | 'screen' — which message the widget follows
     panel: {
         avatars: true,
@@ -38,6 +39,7 @@ export const DEFAULTS = {
         genTime: true,
         timestamp: true,
         search: true,
+        groups: true,
     },
     panelOrder: [...ROW_KEYS],
     highlight: {
@@ -78,7 +80,7 @@ function normalizeGroup(raw, index) {
     };
 }
 
-function normalize(raw) {
+export function normalize(raw) {
     const r = raw && typeof raw === 'object' ? raw : {};
     const p = r.panel && typeof r.panel === 'object' ? r.panel : {};
     const h = r.highlight && typeof r.highlight === 'object' ? r.highlight : {};
@@ -92,6 +94,7 @@ function normalize(raw) {
         enabled: r.enabled !== false,
         launcherMode: ['bar', 'floating', 'both'].includes(r.launcherMode) ? r.launcherMode : DEFAULTS.launcherMode,
         panelOpen: r.panelOpen !== false,
+        groupsOpen: r.groupsOpen !== false,
         track: ['last', 'screen'].includes(r.track) ? r.track : DEFAULTS.track,
         // One boolean per panel row, defaulting to shown; the key set follows
         // DEFAULTS.panel so a new row needs no second hand-written list here.
@@ -203,17 +206,30 @@ export function messageTimestamp(msg) {
     } catch { return null; }
 }
 
+/**
+ * Tokens taken by the model's reasoning alone, or null when the message has
+ * no reasoning block. The host counts the reasoning and the visible text
+ * together, so the reasoning part is that total minus the visible text.
+ */
+export async function reasoningTokens(text, reasoning, count) {
+    if (!reasoning) return null;
+    const combined = await count((reasoning || '') + text);
+    const visible = await count(text);
+    return combined > visible ? combined - visible : null;
+}
+
 export function escapeRegExp(s) {
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** Comma/newline separated terms in the order typed, trimmed and deduplicated. */
+export function termsOf(raw) {
+    return [...new Set(String(raw || '').split(/[,;\n]+/).map(t => t.trim()).filter(Boolean))];
+}
+
 /** Comma/newline separated terms → one case-insensitive regex, longest first. */
 export function termsRegex(raw) {
-    const terms = String(raw || '')
-        .split(/[,;\n]+/)
-        .map(t => t.trim())
-        .filter(Boolean)
-        .sort((a, b) => b.length - a.length);
+    const terms = termsOf(raw).sort((a, b) => b.length - a.length);
     if (!terms.length) return null;
     try {
         return new RegExp(terms.map(escapeRegExp).join('|'), 'giu');

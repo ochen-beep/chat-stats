@@ -5,7 +5,7 @@
  * and re-highlighting is a range rebuild rather than a full message reflow.
  */
 
-import { settings, termsRegex, hexToRgba, MAX_GROUPS } from './core.js';
+import { settings, termsRegex, termsOf, escapeRegExp, hexToRgba, MAX_GROUPS } from './core.js';
 
 const HL_PREFIX = 'cms-';
 const SEARCH_COLOR = '#ffd54f';
@@ -92,6 +92,39 @@ function buildHighlight(nodes, regex) {
         }
     }
     return ranges.length ? { highlight: new Highlight(...ranges), ranges } : null;
+}
+
+/**
+ * Match count per term for each group, for the panel's group rows. One Map per
+ * group: term → count, holding only the terms that matched. Each match is
+ * credited to one term — the longest one fitting there — so the counts add up
+ * to the number of highlights the group paints.
+ *
+ * `parts` holds the text exactly as the highlighter scans it: one string per
+ * text node of the message body (see textParts), so a phrase split by inline
+ * formatting is matched by neither and markup characters never reach the count.
+ */
+export function countGroupHits(parts, groups) {
+    const chunks = Array.isArray(parts) ? parts : [String(parts ?? '')];
+    return groups.map((g) => {
+        const terms = termsOf(g.terms).sort((a, b) => b.length - a.length);
+        const tally = new Map();
+        if (!terms.length) return tally;
+        const re = new RegExp(terms.map((t) => `(${escapeRegExp(t)})`).join('|'), 'giu');
+        for (const chunk of chunks) {
+            for (const m of chunk.matchAll(re)) {
+                const term = terms[m.slice(1).indexOf(m[0])];
+                tally.set(term, (tally.get(term) || 0) + 1);
+            }
+        }
+        return tally;
+    });
+}
+
+/** Text of a message body as the highlighter scans it: one string per text
+ *  node, in document order, minus script/style/our own skip zones. */
+export function textParts(root) {
+    return textNodes(root).map((node) => node.nodeValue || '');
 }
 
 export function applyHighlights(mesEl) {

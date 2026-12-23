@@ -6,7 +6,7 @@
 
 import {
     PANEL_ID, FAB_ID, LS_PANEL, DRAG_THRESHOLD,
-    T, settings, saveSettings, readStoredPos, writeStoredPos,
+    T, settings, saveSettings, readStoredPos, writeStoredPos, termsOf,
 } from './core.js';
 // Cycle note: launchers.js imports this module (togglePanel/panelIsVisible) and
 // this module calls back into syncLaunchers. Safe — every cross-call targets a
@@ -145,6 +145,39 @@ export function buildPanel() {
     for (const key of settings.panelOrder) {
         stats.append(buildStatRow(key));
     }
+    // Word-group counts: filled by renderGroups(); hidden until groups exist.
+    const groups = document.createElement('div');
+    groups.id = 'cms_groups_panel';
+    groups.className = 'cms-groups cms-hidden';
+    groups.dataset.empty = '1';
+    const groupsHead = document.createElement('div');
+    groupsHead.className = 'cms-groups-head';
+    groupsHead.setAttribute('role', 'button');
+    groupsHead.tabIndex = 0;
+    const groupsTitle = document.createElement('span');
+    groupsTitle.className = 'cms-groups-title';
+    groupsTitle.textContent = T('Word groups');
+    const groupsMeta = document.createElement('span');
+    groupsMeta.className = 'cms-groups-meta';
+    const groupsSum = document.createElement('b');
+    groupsSum.className = 'cms-groups-sum';
+    const groupsChev = document.createElement('i');
+    groupsChev.className = 'fa-solid fa-chevron-down cms-groups-chev';
+    groupsMeta.append(groupsSum, groupsChev);
+    groupsHead.append(groupsTitle, groupsMeta);
+    const toggleGroups = () => {
+        settings.groupsOpen = !settings.groupsOpen;
+        saveSettings();
+        renderGroups(lastGroups, lastHits);
+    };
+    groupsHead.addEventListener('click', toggleGroups);
+    groupsHead.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroups(); }
+    });
+    const groupsList = document.createElement('div');
+    groupsList.className = 'cms-groups-list';
+    groups.append(groupsHead, groupsList);
+    stats.append(groups);
     stats.append(buildSearchRow());
 
     root.append(head, stats);
@@ -183,6 +216,10 @@ export function syncPanelChrome() {
         const key = /** @type {HTMLElement} */ (row).dataset.k;
         row.classList.toggle('cms-hidden', !settings.panel[key]);
     }
+    const groupsEl = panelEl.querySelector('#cms_groups_panel');
+    if (groupsEl) {
+        groupsEl.classList.toggle('cms-hidden', !settings.panel.groups || groupsEl.dataset.empty === '1');
+    }
     // During a window drag placePanel() is driven by pointermove; re-anchoring
     // here from the saved position would snap the panel back under the cursor.
     positionPanel(!wasVisible || !panelEl.classList.contains('cms-dragging'));
@@ -193,6 +230,128 @@ export function setPanelValue(key, value) {
     // Cheap write-skip: identical text keeps layout/paint quiet, which matters
     // on every refresh tick during streaming.
     if (el && el.textContent !== value) el.textContent = value;
+}
+
+/** Group ids whose word rows are open in the panel. */
+const expandedGroups = new Set();
+/** Inputs of the last renderGroups() call, so a click can redraw the list. */
+let lastGroups = [];
+let lastHits = [];
+
+function buildGroup(group, hitMap, index) {
+    const wrap = document.createElement('div');
+    wrap.className = 'cms-group';
+    const matched = [...hitMap.entries()].sort((a, b) => b[1] - a[1]);
+    const total = matched.reduce((sum, [, n]) => sum + n, 0);
+    const key = group.id || String(index);
+
+    const row = document.createElement('div');
+    row.className = 'cms-group-row';
+    if (!total) row.classList.add('cms-group-zero');
+    row.setAttribute('role', 'button');
+    row.tabIndex = 0;
+    const label = document.createElement('span');
+    label.className = 'cms-group-label';
+    const dot = document.createElement('span');
+    dot.className = 'cms-group-dot';
+    dot.style.background = group.color;
+    const name = document.createElement('span');
+    name.className = 'cms-group-name';
+    name.textContent = group.name || `${T('Group')} ${index + 1}`;
+    label.append(dot, name);
+    const count = document.createElement('b');
+    count.className = 'cms-group-total';
+    count.textContent = String(total);
+    row.append(label, count);
+
+    const toggle = () => {
+        if (expandedGroups.has(key)) expandedGroups.delete(key);
+        else expandedGroups.add(key);
+        renderGroups(lastGroups, lastHits);
+    };
+    row.addEventListener('click', toggle);
+    row.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+    });
+    wrap.append(row);
+
+    if (expandedGroups.has(key)) {
+        const list = document.createElement('div');
+        list.className = 'cms-group-terms';
+        for (const [term, n] of matched) {
+            const trow = document.createElement('div');
+            trow.className = 'cms-group-term';
+            const tname = document.createElement('span');
+            tname.className = 'cms-group-term-name';
+            tname.textContent = term;
+            const tnum = document.createElement('span');
+            tnum.className = 'cms-group-term-count';
+            tnum.textContent = String(n);
+            trow.append(tname, tnum);
+            list.append(trow);
+        }
+        const missing = termsOf(group.terms).filter((t) => !hitMap.has(t));
+        if (missing.length) {
+            const miss = document.createElement('div');
+            miss.className = 'cms-group-missing';
+            miss.textContent = `${T('No matches:')} ${missing.join(', ')}`;
+            miss.title = missing.join(', ');
+            list.append(miss);
+        }
+        wrap.append(list);
+    }
+    return wrap;
+}
+
+/**
+ * Fill the group block with one row per enabled group: colour dot, name and
+ * match count in the tracked message. Clicking a row shows its words. The
+ * block stays hidden while the "Word groups" toggle is off or no enabled
+ * group exists.
+ */
+export function renderGroups(groups, hits) {
+    lastGroups = Array.isArray(groups) ? groups : [];
+    lastHits = Array.isArray(hits) ? hits : [];
+    const host = panelEl?.querySelector('#cms_groups_panel');
+    if (!host) return;
+    const visible = lastGroups.map((group, index) => ({ group, index })).filter(({ group }) => group.enabled);
+    host.dataset.empty = visible.length ? '' : '1';
+    host.classList.toggle('cms-hidden', !settings.panel.groups || !visible.length);
+    host.classList.toggle('cms-groups-closed', !settings.groupsOpen);
+    const list = host.querySelector('.cms-groups-list');
+    const sumEl = host.querySelector('.cms-groups-sum');
+    if (!list || !sumEl) return;
+    let sum = 0;
+    list.replaceChildren();
+    for (const { group, index } of visible) {
+        const hitMap = lastHits[index] ?? new Map();
+        for (const n of hitMap.values()) sum += n;
+        list.append(buildGroup(group, hitMap, index));
+    }
+    const sumText = String(sum);
+    if (sumEl.textContent !== sumText) sumEl.textContent = sumText;
+}
+
+/**
+ * Token row value: reasoning tokens as the main number, the visible-text
+ * tokens in gray parentheses when the message has a reasoning block. Without
+ * reasoning it is just the visible-text count.
+ */
+export function setTokensValue(visible, reasoning) {
+    const el = panelEl?.querySelector('.cms-row[data-k="tokens"] .cms-value');
+    if (!el) return;
+    const full = reasoning == null ? String(visible) : `${reasoning} (${visible})`;
+    // Cheap write-skip: identical text keeps layout/paint quiet during streaming.
+    if (el.textContent === full) return;
+    if (reasoning == null) {
+        el.textContent = full;
+        return;
+    }
+    const note = document.createElement('span');
+    note.className = 'cms-token-reason';
+    note.textContent = ` (${visible})`;
+    note.title = T('Text tokens');
+    el.replaceChildren(String(reasoning), note);
 }
 
 export function setPanelVisible(visible) {
