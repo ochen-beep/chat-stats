@@ -280,6 +280,7 @@ function buildGroup(group, hitMap, index) {
     wrap.append(row);
 
     if (expandedGroups.has(key)) {
+        wrap.classList.add('cms-group-expanded');
         const list = document.createElement('div');
         list.className = 'cms-group-terms';
         for (const [term, n] of matched) {

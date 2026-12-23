@@ -148,7 +148,18 @@
 .cms-panel .cms-groups-list {
     max-height: min(40vh, 220px);
     overflow-y: auto;
+    overscroll-behavior: contain;
     scrollbar-width: thin;
+    scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
+    scrollbar-color: color-mix(in srgb, var(--SmartThemeBodyColor, #dcdcd2) 35%, transparent) transparent;
+}
+
+.cms-panel .cms-groups-list::-webkit-scrollbar { width: 8px; }
+.cms-panel .cms-groups-list::-webkit-scrollbar-track { background: transparent; }
+.cms-panel .cms-groups-list::-webkit-scrollbar-thumb {
+    background: rgba(128, 128, 128, 0.45);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor, #dcdcd2) 35%, transparent);
+    border-radius: 4px;
 }
 
 .cms-panel .cms-groups-closed .cms-groups-list { display: none; }
@@ -160,6 +171,14 @@
     gap: 8px;
     padding: 2px 0;
     cursor: pointer;
+}
+
+/* Keep the expanded group's header in view while scrolling through its words. */
+.cms-panel .cms-group-expanded > .cms-group-row {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--SmartThemeBlurTintColor, rgba(23, 23, 23, 0.94));
 }
 
 .cms-panel .cms-group-label {
@@ -219,10 +238,8 @@
     font-size: 11px;
     opacity: 0.4;
     padding: 1px 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     max-width: 190px;
+    overflow-wrap: anywhere;
 }
 
 /* Search is pinned to the bottom of the panel: input + match counter. */
