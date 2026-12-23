@@ -5,7 +5,7 @@
  */
 
 import {
-    SETTINGS_ID, DEFAULTS, MAX_GROUPS, HEX_COLOR,
+    SETTINGS_ID, DEFAULTS, MAX_GROUPS, HEX_COLOR, DEFAULT_GROUP_COLOR,
     ctx, T, settings, saveSettings, clampNum,
 } from './core.js';
 import { rebuildHighlightStyles, clearHighlights } from './highlights.js';
@@ -16,10 +16,9 @@ import { scheduleRefresh, invalidateRefresh } from './refresh.js';
 /** @type {AbortController | null} */
 let settingsAbort = null;
 
-/** Marker color presets. Picking a color is a click, not a drag — keeps the
- *  settings UI free of any live-drag cost. */
+/** Marker color presets. Picking a color is a click, not a drag. */
 const SWATCH_COLORS = [
-    '#ffb300', '#ff7043', '#e53935', '#d81b60', '#8e24aa',
+    DEFAULT_GROUP_COLOR, '#ff7043', '#e53935', '#d81b60', '#8e24aa',
     '#5e35b1', '#3949ab', '#1e88e5', '#00acc1', '#1d525d',
     '#43a047', '#7cb342', '#c0ca33', '#ff8f00', '#6d4c41',
     '#546e7a', '#78909c', '#90a4ae',
@@ -59,11 +58,8 @@ function renderGroupList() {
         toggle.title = T('Enable group');
         toggle.addEventListener('change', () => { group.enabled = toggle.checked; commitSettings(); });
 
-        // Marker color: preset swatch row + free hex field. The native color
-        // dialog is deliberately avoided: its drag fires an 'input' per
-        // pointermove, and each one costs ~6-8 ms of event delivery through
-        // ST's crowded DOM — enough to make the dialog itself stutter.
-        // Clicking a swatch or committing a hex string is one-shot work.
+        // Preset swatches + free hex avoid the native color dialog: its drag
+        // fires an 'input' per pointermove, stuttering ST's busy DOM.
         const color = document.createElement('input');
         color.type = 'text';
         color.className = 'text_pole cms-group-color';
@@ -197,8 +193,7 @@ function bindSettings() {
     const opacity = /** @type {HTMLInputElement | null} */ (root.querySelector('#cms_hl_opacity'));
     if (opacity) {
         opacity.value = String(settings.highlight.opacity);
-        // Opacity is the only remaining live-drag control; rAF-throttle it so
-        // the slider can't cost more than one CSS patch per frame.
+        // Opacity is the only live-drag control; rAF-throttle it to one CSS patch per frame.
         let opacityRaf = 0;
         opacity.addEventListener('input', () => {
             settings.highlight.opacity = clampNum(opacity.value, 0.1, 1, DEFAULTS.highlight.opacity);
@@ -221,7 +216,7 @@ function bindSettings() {
             id: `g${Date.now()}`,
             name: '',
             terms: '',
-            color: '#ffb300',
+            color: DEFAULT_GROUP_COLOR,
             enabled: true,
         });
         saveSettings();

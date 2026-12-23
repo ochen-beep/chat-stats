@@ -21,7 +21,7 @@ function qrHost() {
     return bar.querySelector('.qr--buttons') || bar;
 }
 
-function makeLauncherButton(id, className, iconClass) {
+function makeLauncherButton(id, className, iconClass, canToggle = () => true) {
     const btn = document.createElement('div');
     btn.id = id;
     btn.className = className;
@@ -36,7 +36,7 @@ function makeLauncherButton(id, className, iconClass) {
     btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        togglePanel(); // setPanelVisible inside already runs syncLaunchers
+        if (canToggle()) togglePanel();
     });
     btn.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePanel(); }
@@ -68,9 +68,8 @@ function ensureBarButton() {
 }
 
 /**
- * ST builds the quick-reply bar several seconds after #send_form exists, and rebuilds it on
- * chat switches. Watching the #send_form subtree catches it either way; the throttle keeps
- * other mutations from starving the retry.
+ * ST builds the quick-reply bar after #send_form and rebuilds it on chat
+ * switches; watching that subtree catches both without observing chat churn.
  */
 export function observeQrBar() {
     if (qrObserver) return;
@@ -116,17 +115,17 @@ function ensureFab() {
         return;
     }
     if (existing) return;
-    const fab = makeLauncherButton(FAB_ID, 'cms-fab', 'fa-chart-simple');
+    let dragging = false;
+    let moved = false;
+    let offsetX = 0;
+    let offsetY = 0;
+    const fab = makeLauncherButton(FAB_ID, 'cms-fab', 'fa-chart-simple', () => !moved);
     const saved = readStoredPos(LS_FAB);
     const fallback = {
         left: window.innerWidth - FAB_SIZE - (window.innerWidth < 768 ? 16 : 20),
         top: window.innerHeight - FAB_SIZE - (window.innerWidth < 768 ? 120 : 84),
     };
     placeFab(fab, saved?.left ?? fallback.left, saved?.top ?? fallback.top);
-    let dragging = false;
-    let moved = false;
-    let offsetX = 0;
-    let offsetY = 0;
 
     fab.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;

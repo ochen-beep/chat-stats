@@ -5,7 +5,7 @@
  * and re-highlighting is a range rebuild rather than a full message reflow.
  */
 
-import { settings, termsRegex, termsOf, escapeRegExp, hexToRgba, MAX_GROUPS } from './core.js';
+import { settings, termsRegex, termsOf, hexToRgba, searchRegex, MAX_GROUPS } from './core.js';
 
 const HL_PREFIX = 'cms-';
 const SEARCH_COLOR = '#ffd54f';
@@ -33,11 +33,8 @@ export function clearHighlights() {
 
 export function rebuildHighlightStyles() {
     // One rule per group is reserved up front (index-stable group → highlight
-    // name) and only the two color values are patched per change. The
-    // Glosses extension stays smooth with the same kind of drag because it
-    // never rewrites a <style> either — it flips CSS variables on :root.
-    // Rewriting textContent (or replaceSync) invalidates document-wide
-    // styles (~16 ms recalc on a loaded ST DOM) per drag tick.
+    // name); only the color values are patched in place. Rewriting the sheet
+    // would invalidate document-wide styles on every opacity/color change.
     if (!hlSheet) {
         hlSheet = new CSSStyleSheet();
         const base = [];
@@ -47,8 +44,7 @@ export function rebuildHighlightStyles() {
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, hlSheet];
     }
     const rules = hlSheet.cssRules;
-    // Patch rule styles in place: style-only mutation keeps the sheet object
-    // and rule list identical, so the recalc is scoped to changed values.
+    // style-only mutation keeps the recalc scoped to changed values.
     settings.groups.forEach((g, i) => {
         rules[i].style.backgroundColor = hexToRgba(g.color, settings.highlight.opacity);
     });
@@ -96,24 +92,22 @@ function buildHighlight(nodes, regex) {
 
 /**
  * Match count per term for each group, for the panel's group rows. One Map per
- * group: term → count, holding only the terms that matched. Each match is
- * credited to one term — the longest one fitting there — so the counts add up
- * to the number of highlights the group paints.
- *
- * `parts` holds the text exactly as the highlighter scans it: one string per
- * text node of the message body (see textParts), so a phrase split by inline
- * formatting is matched by neither and markup characters never reach the count.
+ * group: term → count, holding only terms that matched. Each match goes to the
+ * longest-fitting term so the counts add up to the painted highlights.
+ * `parts` is the text as the highlighter scans it (one string per text node),
+ * so a phrase split by inline formatting matches neither, and markup
+ * characters never reach the count.
  */
 export function countGroupHits(parts, groups) {
     const chunks = Array.isArray(parts) ? parts : [String(parts ?? '')];
     return groups.map((g) => {
-        const terms = termsOf(g.terms).sort((a, b) => b.length - a.length);
+        const terms = termsOf(g.terms);
         const tally = new Map();
-        if (!terms.length) return tally;
-        const re = new RegExp(terms.map((t) => `(${escapeRegExp(t)})`).join('|'), 'giu');
+        const regex = termsRegex(g.terms);
+        if (!regex) return tally;
         for (const chunk of chunks) {
-            for (const m of chunk.matchAll(re)) {
-                const term = terms[m.slice(1).indexOf(m[0])];
+            for (const m of chunk.matchAll(regex)) {
+                const term = terms.find((t) => t.toLowerCase() === m[0].toLowerCase()) ?? m[0];
                 tally.set(term, (tally.get(term) || 0) + 1);
             }
         }
@@ -141,10 +135,8 @@ export function applyHighlights(mesEl) {
         const regex = termsRegex(g.terms);
         if (regex) jobs.push([`${HL_PREFIX}g${i}`, regex]);
     });
-    if (settings.highlight.search && settings.search.trim()) {
-        const regex = termsRegex(settings.search);
-        if (regex) jobs.push([`${HL_PREFIX}search`, regex]);
-    }
+    const search = settings.highlight.search ? searchRegex(settings.search) : null;
+    if (search) jobs.push([`${HL_PREFIX}search`, search]);
 
     for (const [name, regex] of jobs) {
         const built = buildHighlight(nodes, regex);
@@ -153,16 +145,6 @@ export function applyHighlights(mesEl) {
         hlNames.add(name);
         if (name === `${HL_PREFIX}search`) searchRanges = built.ranges;
     }
-}
-
-/**
- * Search-as-you-type highlights the message the panel currently tracks, not
- * always the last character one (stepping back keeps the marks useful).
- * The caller passes the .mes_text of that message — refresh.js owns the
- * tracked-index decision, so no reverse dependency from here.
- */
-export function applyHighlightsToTracked(body) {
-    applyHighlights(body);
 }
 
 /** Full teardown: drop ranges and the adopted sheet (extension disable). */

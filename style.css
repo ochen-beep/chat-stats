@@ -10,15 +10,13 @@
 
 .cms-panel {
     position: fixed;
-    /* left/top are set in px by JS (positionPanel): ST puts a transform on
-       <html>, which makes it the containing block for fixed elements and
-       breaks bottom/right anchoring on mobile. */
+    /* left/top are set in px by positionPanel (ST's <html> transform breaks
+       bottom/right anchoring on mobile). */
     left: 0;
     top: 0;
     z-index: 2998; /* under ST chrome (3000+) and the FAB, above chat content */
     display: none;
-    /* Hug the content: rows collapse to their own width, so the panel is only
-       as wide as its widest row (the search input sets the floor when shown). */
+    /* Hug the content; the search input sets a floor when shown. */
     width: fit-content;
     max-width: calc(100vw - 24px);
     box-sizing: border-box;
@@ -36,8 +34,7 @@
 
 .cms-panel.cms-panel-visible { display: block; }
 
-/* The head strip is the window drag handle; avatars and the close button are
-   excluded from the drag in JS and keep their own pointers. */
+/* The head strip is the window drag handle; avatars/buttons keep their own pointers. */
 .cms-panel .cms-head {
     display: flex;
     align-items: center;
@@ -232,10 +229,7 @@
 .cms-panel .cms-row-search { align-items: center; gap: 6px; }
 
 .cms-panel .cms-search-input {
-    /* Stretches across the panel: the stat rows set the panel width, the input
-       fills it. min-width is the panel's floor for the "all rows hidden" case
-       and replaces the input's own auto minimum, which would otherwise widen
-       the hug-content panel. */
+    /* Fill the panel width; min-width is the floor for the all-rows-hidden case. */
     flex: 1;
     width: auto;
     min-width: 110px;
@@ -357,10 +351,7 @@
 #cms_settings .cms-groups { display: flex; flex-direction: column; gap: 5px; }
 
 #cms_settings .cms-group {
-    /* Line 1: toggle + hex + name + remove; line 2: the swatch row; line 3:
-       the terms field. Stacked areas stay sane at any drawer width — a flat
-       multi-column grid squeezed six children into five tracks and pushed the
-       remove button onto an implicit second row. */
+    /* Stacked areas stay sane at any drawer width: header row, swatches, terms. */
     display: grid;
     grid-template-columns: auto minmax(84px, 96px) 1fr auto;
     grid-template-areas:
@@ -379,8 +370,7 @@
 #cms_settings .cms-group .cms-group-terms { grid-area: terms; }
 #cms_settings .cms-swatches { grid-area: swatches; }
 
-/* Color presets + free hex field. The swatch row spans the full group width
-   and wraps on its own line. */
+/* Color presets + free hex field; the swatch row spans the full group width. */
 #cms_settings .cms-swatches {
     display: flex;
     flex-wrap: wrap;

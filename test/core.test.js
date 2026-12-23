@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { termsOf, normalize, DEFAULTS, reasoningTokens } from '../src/core.js';
+import {
+    termsOf, normalize, DEFAULTS, reasoningTokens, countText, formatSeconds, genSeconds,
+    termsRegex, hexToRgba, searchRegex, countTextMatches, DEFAULT_GROUP_COLOR,
+} from '../src/core.js';
 import { countGroupHits } from '../src/highlights.js';
 
 test('termsOf keeps typed order and drops duplicates', () => {
@@ -92,4 +95,71 @@ test('reasoningTokens: no reasoning block gives null, and nothing is counted', a
 test('reasoningTokens: a negative difference is never shown', async () => {
     const count = async (s) => (s === 'text' ? 100 : 90);
     assert.equal(await reasoningTokens('text', 'r', count), null);
+});
+
+test('countText counts words and letters only', () => {
+    assert.deepEqual(countText("Привет, мир! It's 2026 — test-case"), { words: 5, letters: 20 });
+    assert.deepEqual(countText(null), { words: 0, letters: 0 });
+});
+
+test('formatSeconds rounds before splitting into minutes', () => {
+    assert.equal(formatSeconds(null), '—');
+    assert.equal(formatSeconds(12.34), '12.3s');
+    assert.equal(formatSeconds(59.96), '1m 0s');
+    assert.equal(formatSeconds(90.2), '1m 30s');
+    assert.equal(formatSeconds(119.6), '2m 0s');
+});
+
+test('genSeconds reads message or active swipe times', () => {
+    const msg = { gen_started: '2026-12-23T10:00:00Z', gen_finished: '2026-12-23T10:00:05Z' };
+    assert.equal(genSeconds(msg), 5);
+    assert.equal(genSeconds({ swipe_id: 1, swipe_info: [null, {
+        gen_started: '2026-12-23T10:00:00Z',
+        gen_finished: '2026-12-23T10:00:12Z',
+    }] }), 12);
+    assert.equal(genSeconds({}), null);
+    assert.equal(genSeconds({ gen_started: '2026-12-23T10:00:05Z', gen_finished: '2026-12-23T10:00:00Z' }), null);
+});
+
+test('termsRegex escapes specials and prefers the longest term', () => {
+    assert.equal(termsRegex(''), null);
+    assert.equal('ab'.match(termsRegex('a, ab'))[0], 'ab');
+    assert.equal('A.B'.match(termsRegex('a.b'))[0], 'A.B');
+    assert.equal('axb'.match(termsRegex('a.b')), null);
+});
+
+test('hexToRgba converts and falls back to the default color', () => {
+    assert.equal(DEFAULT_GROUP_COLOR, '#ffb300');
+    assert.equal(hexToRgba('#112233', 0.5), 'rgba(17, 34, 51, 0.5)');
+    assert.equal(hexToRgba('bad', 1), 'rgba(255, 179, 0, 1)');
+});
+
+test('normalize completes panelOrder without duplicates', () => {
+    const order = normalize({ panelOrder: ['tokens', 'tokens', 'bogus'] }).panelOrder;
+    assert.equal(order[0], 'tokens');
+    assert.equal(order.length, DEFAULTS.panelOrder.length);
+    assert.equal(new Set(order).size, order.length);
+    assert.deepEqual(normalize({}).panelOrder, DEFAULTS.panelOrder);
+});
+
+test('normalize drops empty groups and fixes invalid colors', () => {
+    const groups = normalize({ groups: [{ terms: '   ' }, { id: 'x', name: 'N', terms: ' foo ', color: 'red' }] }).groups;
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].terms, ' foo ');
+    assert.equal(groups[0].color, DEFAULT_GROUP_COLOR);
+});
+
+test('searchRegex is a case-insensitive literal phrase', () => {
+    assert.equal(searchRegex('   '), null);
+    const comma = searchRegex('alpha, gamma');
+    assert.equal('ALPHA, GAMMA'.match(comma)[0], 'ALPHA, GAMMA');
+    assert.equal('alpha'.match(comma), null);
+    assert.equal('**bold**'.match(searchRegex('**'))[0], '**');
+    assert.equal('bold'.match(searchRegex('**')), null);
+});
+
+test('countTextMatches counts per text node and does not span nodes', () => {
+    assert.equal(countTextMatches(['alpha alpha', 'ALPHA'], searchRegex('alpha')), 3);
+    assert.equal(countTextMatches(['alpha ', 'beta'], searchRegex('alpha beta')), 0);
+    assert.equal(countTextMatches([], searchRegex('alpha')), 0);
 });

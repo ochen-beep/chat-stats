@@ -46,11 +46,7 @@ let active = false;
 function bindEvents() {
     const c = ctx();
     const ev = c.eventTypes;
-    // Chat switches invalidate the tracked-message pin. Rendering events keep
-    // the pin: the panel should follow the pinned message, not the newest one.
-    const unpinEvents = new Set([
-        ev.CHAT_CHANGED,
-    ]);
+    // Chat switches invalidate the tracked-message pin; rendering events keep it.
     const names = [
         ev.CHARACTER_MESSAGE_RENDERED,
         ev.USER_MESSAGE_RENDERED,
@@ -66,7 +62,7 @@ function bindEvents() {
 
     for (const name of names) {
         const handler = (...args) => {
-            if (unpinEvents.has(name)) unpin();
+            if (name === ev.CHAT_CHANGED) unpin();
             // Track the generation window: ST rewrites chat[i].mes/DOM during
             // streaming without per-token events.
             if (name === ev.GENERATION_STARTED) markGenerationStarted();

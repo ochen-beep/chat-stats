@@ -8,9 +8,6 @@ import {
     PANEL_ID, FAB_ID, LS_PANEL, DRAG_THRESHOLD,
     T, settings, saveSettings, readStoredPos, writeStoredPos, termsOf,
 } from './core.js';
-// Cycle note: launchers.js imports this module (togglePanel/panelIsVisible) and
-// this module calls back into syncLaunchers. Safe — every cross-call targets a
-// hoisted function declaration and runs from event handlers, never at import.
 import { syncLaunchers } from './launchers.js';
 
 /** Row label i18n keys. Not "Tokens": ST's own ru-ru.json already owns that
@@ -28,6 +25,8 @@ const ROW_LABELS = {
 
 /** @type {HTMLElement | null} */
 let panelEl = null;
+/** @type {(() => void) | null} */
+let scrollCleanup = null;
 
 /**
  * Business-logic handlers registered from refresh.js (search typing/Enter,
@@ -195,20 +194,25 @@ function attachScrollFollow() {
     const chatEl = document.getElementById('chat');
     if (!chatEl) return;
     let raf = 0;
-    chatEl.addEventListener('scroll', () => {
+    const onScroll = () => {
         if (raf) return;
         raf = requestAnimationFrame(() => {
             raf = 0;
             panelCallbacks?.onChatScrolled?.();
         });
-    }, { passive: true });
+    };
+    chatEl.addEventListener('scroll', onScroll, { passive: true });
+    scrollCleanup = () => {
+        chatEl.removeEventListener('scroll', onScroll);
+        cancelAnimationFrame(raf);
+        scrollCleanup = null;
+    };
 }
 
 export function syncPanelChrome() {
     if (!panelEl) return;
-    // Visibility is derived here rather than only in setPanelVisible so that
-    // disabling the extension hides the panel too — otherwise it would be left
-    // on screen with stale numbers and no launcher to close it.
+    // Visibility is derived here (not only setPanelVisible) so disabling the
+    // extension hides the panel too, leaving no stale window without a launcher.
     const wasVisible = panelIsVisible();
     panelEl.classList.toggle('cms-panel-visible', settings.enabled && settings.panelOpen);
     panelEl.classList.toggle('cms-no-avatars', !settings.panel.avatars);
@@ -354,7 +358,7 @@ export function setTokensValue(visible, reasoning) {
     el.replaceChildren(String(reasoning), note);
 }
 
-export function setPanelVisible(visible) {
+function setPanelVisible(visible) {
     if (!panelEl) return;
     settings.panelOpen = visible;
     saveSettings();
@@ -363,12 +367,10 @@ export function setPanelVisible(visible) {
 }
 
 /**
- * Place the panel in px. A saved drag position wins when it still fits the
- * viewport (persists across chats and reloads); otherwise anchor above the FAB.
- * ST puts a transform on <html>, so it becomes the containing block for fixed
- * elements and bottom/right anchors resolve against its (zero-height) box —
- * anchoring in px from the measured viewport sidesteps that entirely.
- * position:false skips placement (drag/update path already set the coords).
+ * Place the panel in px. A saved drag position wins when it fits the viewport;
+ * otherwise anchor above the FAB. ST puts a transform on <html>, so fixed
+ * elements resolve against its zero-height box — anchoring in px from the
+ * measured viewport sidesteps that. position:false skips placement.
  */
 export function positionPanel(position = true) {
     if (!panelEl || !panelIsVisible()) return;
@@ -416,10 +418,9 @@ function savePanelPosition() {
 }
 
 /**
- * Window drag: the head strip (avatars row) moves the whole panel. Avatars, the
- * track chevrons and the close button are excluded — they carry their own click
- * behavior; capturing the pointer here would retarget their browser-generated
- * click to the head strip, where nothing listens.
+ * Window drag: the head strip moves the panel. Avatars, chevrons and close
+ * are excluded — they carry their own clicks, and capturing the pointer here
+ * would retarget those clicks to the head strip.
  */
 function makeWindowDraggable(head) {
     let dragging = false;
@@ -461,10 +462,9 @@ function makeWindowDraggable(head) {
 }
 
 /**
- * Row reorder: dragging a row past a neighbor's midpoint swaps them live.
- * The pointer capture lives on the row, so the events retarget to it and
- * bubble up to the stats container where these listeners sit. The search row
- * is pinned to the bottom and never participates.
+ * Row reorder: dragging past a neighbor's midpoint swaps live. Pointer capture
+ * lives on the row, and the listeners sit on the stats container it bubbles to.
+ * The search row is pinned to the bottom and never participates.
  */
 function makeRowsDraggable(stats) {
     let row = null;
@@ -568,6 +568,7 @@ export function buildPanelIfOpen() {
 }
 
 export function destroyPanel() {
+    scrollCleanup?.();
     panelEl?.remove();
     panelEl = null;
 }

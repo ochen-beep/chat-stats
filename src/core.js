@@ -13,6 +13,7 @@ export const SETTINGS_ID = 'cms_settings_container';
 export const LS_FAB = 'cms_fab_position';
 export const LS_PANEL = 'cms_panel_position';
 export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+export const DEFAULT_GROUP_COLOR = '#ffb300';
 export const MAX_GROUPS = 24;
 /** Pointer travel (px) that separates a click from a drag. */
 export const DRAG_THRESHOLD = 6;
@@ -75,7 +76,7 @@ function normalizeGroup(raw, index) {
         id: typeof raw.id === 'string' && raw.id ? raw.id.slice(0, 40) : `g${index}-${Date.now()}`,
         name: typeof raw.name === 'string' ? raw.name.slice(0, 40) : '',
         terms,
-        color: HEX_COLOR.test(raw.color) ? raw.color : '#ffb300',
+        color: HEX_COLOR.test(raw.color) ? raw.color : DEFAULT_GROUP_COLOR,
         enabled: raw.enabled !== false,
     };
 }
@@ -194,9 +195,7 @@ export function formatSeconds(seconds) {
 
 /**
  * Message send time in moment's short form ("lll"): the month is abbreviated
- * the way the current locale prefers. The long "LL LT" form spells the month
- * out in full, and since the panel is fit-content that one row sets the
- * width of the whole widget.
+ * the way the current locale prefers, keeping the fit-content panel narrow.
  */
 export function messageTimestamp(msg) {
     if (!msg?.send_date) return null;
@@ -213,13 +212,28 @@ export function messageTimestamp(msg) {
  */
 export async function reasoningTokens(text, reasoning, count) {
     if (!reasoning) return null;
-    const combined = await count((reasoning || '') + text);
+    const combined = await count(reasoning + text);
     const visible = await count(text);
     return combined > visible ? combined - visible : null;
 }
 
 export function escapeRegExp(s) {
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Case-insensitive literal-phrase regex for the search query, or null when blank. */
+export function searchRegex(query) {
+    const term = String(query ?? '').trim();
+    return term ? new RegExp(escapeRegExp(term), 'giu') : null;
+}
+
+/** Total matches of a global regex across text chunks (one per rendered text node). */
+export function countTextMatches(parts, regex) {
+    let total = 0;
+    for (const part of parts) {
+        for (const _ of String(part ?? '').matchAll(regex)) total++;
+    }
+    return total;
 }
 
 /** Comma/newline separated terms in the order typed, trimmed and deduplicated. */
@@ -231,16 +245,12 @@ export function termsOf(raw) {
 export function termsRegex(raw) {
     const terms = termsOf(raw).sort((a, b) => b.length - a.length);
     if (!terms.length) return null;
-    try {
-        return new RegExp(terms.map(escapeRegExp).join('|'), 'giu');
-    } catch {
-        return null;
-    }
+    return new RegExp(terms.map(escapeRegExp).join('|'), 'giu');
 }
 
 /** #rrggbb → rgba() with the given alpha (invalid input falls back to amber). */
 export function hexToRgba(hex, alpha) {
-    const value = HEX_COLOR.test(hex) ? hex : '#ffb300';
+    const value = HEX_COLOR.test(hex) ? hex : DEFAULT_GROUP_COLOR;
     const [r, g, b] = [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16));
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }

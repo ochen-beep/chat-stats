@@ -8,10 +8,11 @@
 import {
     ctx, settings, saveSettings, lastCharIndex, lastUserIndex, countText,
     genSeconds, formatSeconds, messageTimestamp, messageEl, PANEL_ID, T, ROW_KEYS, reasoningTokens,
+    searchRegex, countTextMatches,
 } from './core.js';
 import {
     clearHighlights, rebuildHighlightStyles, applyHighlights,
-    applyHighlightsToTracked, getSearchRanges, countGroupHits, textParts,
+    getSearchRanges, countGroupHits, textParts,
 } from './highlights.js';
 import {
     buildPanel, syncPanelChrome, setPanelValue, setTokensValue, renderGroups, hasPanel, setSearchCounter,
@@ -36,9 +37,6 @@ function trackedMessageBody() {
     return messageEl(index)?.querySelector('.mes_text') || null;
 }
 
-// Highlights follow the same message the panel shows; refresh.js owns the
-// decision, so it passes the body in instead of a provider callback.
-
 /** Message the panel currently shows, or null when following the mode default. */
 let pinnedIndex = null;
 /** The exact message object behind pinnedIndex. Deletions shift indices, so
@@ -57,8 +55,8 @@ export function scheduleRefresh() {
     }, 80);
 }
 
-/** Second pass ~0.5s later. Other extensions' MESSAGE_DELETED handlers can
- *  delay the event chain past the first refresh; re-read once it settles. */
+/** Second pass ~0.5s later: other extensions' MESSAGE_DELETED handlers can
+ *  delay the event chain; re-read once it settles. */
 export function scheduleLateRefresh() {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {
@@ -84,9 +82,9 @@ export function invalidateRefresh() {
 }
 
 /** Live stats while a reply streams in. ST mutates chat[i].mes and the DOM
- *  without emitting per-token events on its own path, so STREAM_TOKEN_RECEIVED
- *  is the only reliable tick; throttle to keep big chats cheap. */
-function scheduleLive() {
+ *  without per-token events on its own path, so STREAM_TOKEN_RECEIVED is the
+ *  tick; throttle to keep big chats cheap. */
+export function scheduleLive() {
     if (liveTimer) return;
     liveTimer = setTimeout(() => {
         liveTimer = null;
@@ -97,7 +95,6 @@ function scheduleLive() {
 export function markGenerationStarted() { generating = true; }
 export function markGenerationEnded() { generating = false; }
 export const isGenerating = () => generating;
-export { scheduleLive };
 
 /** Avatar thumbnail URL as ST rendered it in the message itself. */
 function avatarSrc(index) {
@@ -110,7 +107,7 @@ function avatarSrc(index) {
  *   track 'screen' → the message at the upper third of the chat viewport;
  *   track 'last' (default) → the last {{char}} message.
  */
-export function getTrackedIndex(chat) {
+function getTrackedIndex(chat) {
     if (pinnedIndex != null) {
         // The pin follows the message object, not its number: a deletion before
         // it shifts every index, so re-anchor instead of trusting pinnedIndex.
@@ -129,9 +126,8 @@ export function getTrackedIndex(chat) {
 
 /**
  * The message "on screen" at the reference line (upper third of the chat
- * viewport). Messages are stacked oldest→newest, so a binary search over
- * rect.top finds the one under the line in O(log n) rect reads — no
- * IntersectionObserver machinery, and cheap enough to run per scroll tick.
+ * viewport). Messages are stacked oldest→newest, so binary search over
+ * rect.top finds it in O(log n) rect reads — cheap enough per scroll tick.
  */
 function onScreenIndex(chat) {
     const chatEl = document.getElementById('chat');
@@ -204,22 +200,18 @@ export function resetSearchCursor() {
     searchPos = { index: -1, occ: -1 };
 }
 
-function countOccurrences(hay, needle) {
-    if (!needle) return 0;
-    let n = 0;
-    let pos = 0;
-    while ((pos = hay.indexOf(needle, pos)) !== -1) { n++; pos += needle.length; }
-    return n;
-}
-
-/** Occurrence counts per message + total, for the counter and wrap-around. */
+/** Occurrence counts per message + total, over the same rendered text the highlighter scans. */
 function scanMatches(chat, term) {
+    const regex = searchRegex(term);
     const counts = [];
     let total = 0;
-    for (const m of chat) {
-        const c = countOccurrences(String(m?.mes ?? '').toLowerCase(), term);
-        counts.push(c);
-        total += c;
+    if (!regex) return { counts, total };
+    for (let i = 0; i < chat.length; i++) {
+        const body = messageEl(i)?.querySelector('.mes_text');
+        const parts = body ? textParts(body) : [String(chat[i]?.mes ?? '')];
+        const count = countTextMatches(parts, regex);
+        counts.push(count);
+        total += count;
     }
     return { counts, total };
 }
@@ -240,9 +232,9 @@ export function onSearchInput(text) {
     saveSettings();
     searchPos = { index: -1, occ: -1 };
     invalidateRefresh();
-    applyHighlightsToTracked(trackedMessageBody());
+    applyHighlights(trackedMessageBody());
     const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
-    const term = settings.search.trim().toLowerCase();
+    const term = settings.search.trim();
     if (!term) { setSearchCounter(''); return; }
     const { total } = scanMatches(chat, term);
     setSearchCounter(total ? String(total) : T('No matches'));
@@ -250,13 +242,12 @@ export function onSearchInput(text) {
 
 /**
  * Enter over the search input: jump occurrence-by-occurrence through the
- * tracked message, then message-by-message across the whole chat (wrapping).
- * The matched message becomes the tracked one — the panel shows its stats and
- * the highlights (groups + search) move onto it.
+ * tracked message, then message-by-message across the chat (wrapping).
+ * The matched message becomes the tracked one.
  */
 export function searchNavigate(dir) {
     const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
-    const term = settings.search.trim().toLowerCase();
+    const term = settings.search.trim();
     if (!term || !chat.length) return;
     const { counts, total } = scanMatches(chat, term);
     if (!total) { setSearchCounter(T('No matches')); return; }
@@ -279,8 +270,9 @@ export function searchNavigate(dir) {
     }
 
     pinTo(searchPos.index);
-    applyHighlightsToTracked(trackedMessageBody());
-    const range = getSearchRanges()[Math.min(searchPos.occ, getSearchRanges().length - 1)];
+    applyHighlights(trackedMessageBody());
+    const ranges = getSearchRanges();
+    const range = ranges[Math.min(searchPos.occ, ranges.length - 1)];
     const node = range ? range.startContainer : null;
     const targetEl = node ? (node.nodeType === Node.TEXT_NODE ? node.parentElement : node) : messageEl(searchPos.index);
     targetEl?.scrollIntoView({ block: 'center' });
