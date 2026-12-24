@@ -15,7 +15,7 @@ import {
     getSearchRanges, countGroupHits, textParts,
 } from './highlights.js';
 import {
-    buildPanel, syncPanelChrome, setPanelValue, setTokensValue, renderGroups, hasPanel, setSearchCounter,
+    buildPanel, syncPanelChrome, setPanelValue, setTokensValue, renderGroups, hasPanel, panelIsVisible, setSearchCounter,
 } from './panel.js';
 import { syncLaunchers } from './launchers.js';
 
@@ -331,7 +331,7 @@ export async function refresh() {
     applyHighlights(body);
 
     // Skip building the panel DOM while the user keeps it closed.
-    if (!hasPanel() && !settings.panelOpen) return;
+    if (!panelIsVisible()) return;
     buildPanel();
     syncPanelChrome();
 
@@ -374,7 +374,7 @@ export async function refresh() {
         if (seq !== refreshSeq) return;
         let reasoningCount = null;
         if (reasoning) {
-            reasoningCount = await reasoningTokens(text, reasoning, (s) => c.getTokenCountAsync(s, 0));
+            reasoningCount = await reasoningTokens(text, reasoning, (s) => c.getTokenCountAsync(s, 0), tokens);
             if (seq !== refreshSeq) return;
         }
         setTokensValue(tokens, reasoningCount);

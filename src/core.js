@@ -199,10 +199,10 @@ export function messageTimestamp(msg) {
  * no reasoning block. The host counts the reasoning and the visible text
  * together, so the reasoning part is that total minus the visible text.
  */
-export async function reasoningTokens(text, reasoning, count) {
+export async function reasoningTokens(text, reasoning, count, visibleTokens = null) {
     if (!reasoning) return null;
     const combined = await count(reasoning + text);
-    const visible = await count(text);
+    const visible = visibleTokens ?? await count(text);
     return combined > visible ? combined - visible : null;
 }
 

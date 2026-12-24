@@ -70,6 +70,13 @@ test('reasoningTokens: reasoning is the combined count minus the visible text', 
     assert.equal(await reasoningTokens('text', 'reasoning', count), 887);
 });
 
+test('reasoningTokens: a precomputed visible count is reused', async () => {
+    const counted = [];
+    const count = async (s) => { counted.push(s); return s === 'reasoningtext' ? 2268 : 1381; };
+    assert.equal(await reasoningTokens('text', 'reasoning', count, 1381), 887);
+    assert.deepEqual(counted, ['reasoningtext']);
+});
+
 test('reasoningTokens: no reasoning block gives null, and nothing is counted', async () => {
     let called = 0;
     const count = async () => { called++; return 1381; };
