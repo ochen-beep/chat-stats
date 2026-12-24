@@ -144,17 +144,23 @@
     max-height: min(40vh, 220px);
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
-    scrollbar-color: color-mix(in srgb, var(--SmartThemeBodyColor, #dcdcd2) 35%, transparent) transparent;
+    padding-right: 8px;
 }
 
-.cms-panel .cms-groups-list::-webkit-scrollbar { width: 8px; }
+.cms-panel .cms-groups-list::-webkit-scrollbar { width: 6px; }
 .cms-panel .cms-groups-list::-webkit-scrollbar-track { background: transparent; }
 .cms-panel .cms-groups-list::-webkit-scrollbar-thumb {
     background: rgba(128, 128, 128, 0.45);
     background: color-mix(in srgb, var(--SmartThemeBodyColor, #dcdcd2) 35%, transparent);
-    border-radius: 4px;
+    border-radius: 3px;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+    .cms-panel .cms-groups-list {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
+        scrollbar-color: color-mix(in srgb, var(--SmartThemeBodyColor, #dcdcd2) 35%, transparent) transparent;
+    }
 }
 
 .cms-panel .cms-groups-closed .cms-groups-list { display: none; }

@@ -392,12 +392,28 @@ function defaultPanelPosition(width, height) {
     return { left, top };
 }
 
+/** Document-space bottom of ST's top bar; keep floating UI below it. */
+export function topBarBottom() {
+    let bottom = window.scrollY;
+    for (const id of ['top-settings-holder', 'top-bar']) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.height > 0) bottom = Math.max(bottom, rect.bottom + window.scrollY);
+    }
+    return bottom;
+}
+
 function clampPanelPosition(pos) {
     const width = panelEl?.offsetWidth || 260;
     const height = panelEl?.offsetHeight || 200;
+    const minLeft = window.scrollX;
+    const maxLeft = Math.max(minLeft, minLeft + window.innerWidth - width);
+    const minTop = topBarBottom();
+    const maxTop = Math.max(minTop, window.scrollY + window.innerHeight - height);
     return {
-        left: Math.min(Math.max(0, pos.left), Math.max(0, window.innerWidth - width)),
-        top: Math.min(Math.max(0, pos.top), Math.max(0, window.innerHeight - height)),
+        left: Math.min(Math.max(minLeft, pos.left), maxLeft),
+        top: Math.min(Math.max(minTop, pos.top), maxTop),
     };
 }
 
@@ -429,8 +445,10 @@ function makeWindowDraggable(head) {
         const rect = panelEl.getBoundingClientRect();
         startX = e.clientX;
         startY = e.clientY;
-        origLeft = rect.left;
-        origTop = rect.top;
+        origLeft = parseFloat(panelEl.style.left);
+        origTop = parseFloat(panelEl.style.top);
+        if (!Number.isFinite(origLeft)) origLeft = rect.left;
+        if (!Number.isFinite(origTop)) origTop = rect.top;
         dragging = true;
         panelEl.classList.add('cms-dragging');
         try { head.setPointerCapture(e.pointerId); } catch { /* pointer already released */ }

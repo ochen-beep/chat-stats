@@ -5,7 +5,7 @@
  */
 
 import { BAR_ID, FAB_ID, LS_FAB, DRAG_THRESHOLD, ctx, T, settings, readStoredPos, writeStoredPos } from './core.js';
-import { panelIsVisible, togglePanel, onActivate } from './panel.js';
+import { panelIsVisible, togglePanel, onActivate, topBarBottom } from './panel.js';
 
 /** @type {MutationObserver | null} */
 let qrObserver = null;
@@ -80,9 +80,11 @@ export function observeQrBar() {
 // ── Floating button ──
 
 function clampFab(left, top) {
-    const maxLeft = Math.max(0, window.innerWidth - FAB_SIZE);
-    const maxTop = Math.max(0, window.innerHeight - FAB_SIZE);
-    return { left: Math.min(Math.max(0, left), maxLeft), top: Math.min(Math.max(0, top), maxTop) };
+    const minLeft = window.scrollX;
+    const maxLeft = Math.max(minLeft, minLeft + window.innerWidth - FAB_SIZE);
+    const minTop = topBarBottom();
+    const maxTop = Math.max(minTop, window.scrollY + window.innerHeight - FAB_SIZE);
+    return { left: Math.min(Math.max(minLeft, left), maxLeft), top: Math.min(Math.max(minTop, top), maxTop) };
 }
 
 function placeFab(el, left, top) {
